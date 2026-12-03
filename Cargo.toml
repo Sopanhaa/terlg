@@ -1,0 +1,17 @@
+[package]
+name = "terminal-lyrics"
+version = "0.1.0"
+edition = "2024"
+description = "A lightweight Linux terminal MPRIS controller with synchronized lyrics"
+license = "MIT"
+repository = "https://github.com/Sopanhaa/terlg"
+
+[dependencies]
+nix = { version = "0.30", features = ["fs", "ioctl", "poll", "process", "signal", "term"] }
+serde_json = "1"
+signal-hook = "0.3"
+terminal_size = "0.4"
+unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

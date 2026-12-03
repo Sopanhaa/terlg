@@ -1,16 +1,9 @@
-# C++ build output
+# Rust build output
+/target/
+
+# Legacy build and distribution output
 /build/
 /dist/
-*.o
-*.d
-*.a
-*.so
-*.so.*
-
-# C++ coverage reports
-*.gcda
-*.gcno
-*.gcov
 
 # Local environment variables
 .env
