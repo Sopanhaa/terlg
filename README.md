@@ -2,7 +2,7 @@
 
 A lightweight Linux terminal app for controlling an MPRIS music player and
 showing synchronized lyrics from [LRCLIB](https://lrclib.net/). Built with
-Rust, POSIX APIs, and small shell scripts; no UI framework is required.
+C++17, POSIX APIs, and small shell scripts; no UI framework is required.
 
 ![Terminal Lyrics interface](ui.jpg)
 
@@ -21,18 +21,16 @@ Rust, POSIX APIs, and small shell scripts; no UI framework is required.
 ## Dependencies
 
 - Linux and a terminal with ANSI escape-sequence support.
-- A stable Rust toolchain with `cargo` (install with [rustup](https://rustup.rs/)).
+- A C++17 compiler and `make` (`build-essential` on Debian/Ubuntu).
 - [`playerctl`](https://github.com/altdesktop/playerctl) and a running MPRIS
   player on the same D-Bus session.
 - `curl` and internet access for lyrics that are not already cached.
 - `git` only if you clone the repository with Git.
 
-Install the runtime dependencies on Debian or Ubuntu, then install Rust with
-[rustup](https://rustup.rs/) if `cargo` is not already available:
+Install the build and runtime dependencies on Debian or Ubuntu:
 
 ```bash
-sudo apt install git curl playerctl
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo apt install git build-essential curl playerctl
 ```
 
 Spotify, VLC, Firefox, Brave, and other players with MPRIS support can be used
@@ -61,7 +59,7 @@ You can also build and launch manually:
 
 ```bash
 ./build.sh
-./target/debug/terminal-lyrics
+./build/terminal-lyrics
 ```
 
 ## Command-line options
