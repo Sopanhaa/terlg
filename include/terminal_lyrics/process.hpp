@@ -9,5 +9,6 @@ struct ProcessResult {
 };
 ProcessResult run_process(const std::vector<std::string>& args, double timeout = 2.0,
                           const Cancel& cancel = {});
+std::string find_command(const std::string& name);
 bool command_exists(const std::string& name);
 }

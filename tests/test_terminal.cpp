@@ -276,10 +276,17 @@ private:
 };
 }
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        const std::string binary = std::filesystem::absolute("build/terminal-lyrics").string();
-        require(::access(binary.c_str(), X_OK) == 0, "Build terminal-lyrics before running terminal tests");
+        std::string binary;
+        if (argc > 1 && argv[1] && argv[1][0] != '\0') {
+            binary = std::filesystem::absolute(argv[1]).string();
+        } else if (const char* env_bin = std::getenv("TERLG_BIN"); env_bin && env_bin[0] != '\0') {
+            binary = std::filesystem::absolute(env_bin).string();
+        } else {
+            binary = std::filesystem::absolute("build/terminal-lyrics").string();
+        }
+        require(::access(binary.c_str(), X_OK) == 0, "Build terlg/terminal-lyrics before running terminal tests");
         Fixture fixture;
         {
             Session session(binary, fixture);
