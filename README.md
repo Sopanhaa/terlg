@@ -3,6 +3,8 @@
 A small Linux terminal app that shows synchronized lyrics for the music playing
 in an MPRIS-compatible player.
 
+![Terminal Lyrics interface](ui.jpg)
+
 ## Quick start
 
 On Debian or Ubuntu:
