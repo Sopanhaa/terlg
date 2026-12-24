@@ -1,0 +1,33 @@
+# Maintainer: Sopanhaa <laysopanha28@gmail.com>
+pkgname=terlg
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Lightweight Linux terminal MPRIS synchronized lyrics viewer'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Sopanhaa/terlg'
+license=('MIT')
+depends=('playerctl' 'curl' 'gcc-libs')
+makedepends=('cmake' 'make')
+source=("@SOURCE@")
+sha256sums=('@SHA256@')
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    cmake -S . -B build-arch \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DTERLG_BUILD_TESTS=ON \
+        -DTERLG_INSTALL_COMPLETIONS=ON
+    cmake --build build-arch --parallel
+}
+
+check() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    ctest --test-dir build-arch --output-on-failure
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    DESTDIR="${pkgdir}" cmake --install build-arch
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
