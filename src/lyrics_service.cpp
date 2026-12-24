@@ -1,5 +1,6 @@
 #include "terminal_lyrics/lyrics_service.hpp"
 #include "terminal_lyrics/process.hpp"
+#include "terminal_lyrics/version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -368,8 +369,9 @@ std::string url_encode(const std::string& text) {
 }
 
 HttpResponse http_get(const std::string& url, double timeout, const Cancel& cancel) {
+    const std::string user_agent = std::string("TerminalLyrics/") + app_version + " (https://lrclib.net/docs)";
     auto result = run_process({"curl", "--silent", "--show-error", "--location", "--max-time", std::to_string(timeout),
-                               "--user-agent", "TerminalLyrics/0.1.0 (https://lrclib.net/docs)", "--header", "Accept: application/json",
+                               "--user-agent", user_agent, "--header", "Accept: application/json",
                                "--write-out", "\n%{http_code}", "--", url}, timeout + 0.1, cancel);
     if (result.cancelled) return {};
     if (result.timed_out) return {0, {}, "Request timed out"};

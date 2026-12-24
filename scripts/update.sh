@@ -112,9 +112,20 @@ main() {
             local api_url="${TERLG_API_URL:-https://api.github.com/repos/${repo}/releases/latest}"
             local raw=""
             if command -v curl >/dev/null 2>&1; then
-                raw="$(curl -fsSL --connect-timeout 15 --max-time 30 -H "Accept: application/vnd.github+json" -- "${api_url}" 2>/dev/null || true)"
+                case "${api_url}" in
+                    file://*)
+                        raw="$(curl -fsSL --proto '=file' -- "${api_url}" 2>/dev/null || true)"
+                        ;;
+                    https://*)
+                        raw="$(curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 30 -H "Accept: application/vnd.github+json" -- "${api_url}" 2>/dev/null || true)"
+                        ;;
+                esac
             elif command -v wget >/dev/null 2>&1; then
-                raw="$(wget -qO- --timeout=30 --header="Accept: application/vnd.github+json" -- "${api_url}" 2>/dev/null || true)"
+                case "${api_url}" in
+                    https://*)
+                        raw="$(wget -qO- --https-only --timeout=30 --header="Accept: application/vnd.github+json" -- "${api_url}" 2>/dev/null || true)"
+                        ;;
+                esac
             fi
             target="$(printf '%s\n' "${raw}" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
             target="${target#v}"

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <csignal>
 #include <cstring>
 #include <cstdlib>
 #include <fcntl.h>
@@ -59,9 +60,9 @@ bool executable_file(const std::string& path) {
 }
 }
 
-bool command_exists(const std::string& name) {
-    if (name.empty()) return false;
-    if (name.find('/') != std::string::npos) return executable_file(name);
+std::string find_command(const std::string& name) {
+    if (name.empty()) return {};
+    if (name.find('/') != std::string::npos) return executable_file(name) ? name : std::string{};
     const char* environment_path = std::getenv("PATH");
     const std::string path = environment_path ? environment_path : "/bin:/usr/bin";
     std::size_t start = 0;
@@ -69,11 +70,16 @@ bool command_exists(const std::string& name) {
         const auto end = path.find(':', start);
         auto directory = path.substr(start, end == std::string::npos ? end : end - start);
         if (directory.empty()) directory = ".";
-        if (executable_file(directory + "/" + name)) return true;
+        const std::string candidate = directory + "/" + name;
+        if (executable_file(candidate)) return candidate;
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    return false;
+    return {};
+}
+
+bool command_exists(const std::string& name) {
+    return !find_command(name).empty();
 }
 
 ProcessResult run_process(const std::vector<std::string>& args, double timeout, const Cancel& cancel) {

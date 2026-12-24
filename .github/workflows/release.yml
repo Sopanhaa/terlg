@@ -1,0 +1,175 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build, test, and package release assets without publishing a GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate Release Metadata
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      source_date_epoch: ${{ steps.meta.outputs.source_date_epoch }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Validate VERSION and Git tag
+        id: meta
+        run: |
+          version="$(tr -d ' \t\r\n' < VERSION)"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid VERSION file content: ${version}" >&2
+            exit 1
+          fi
+          tag="v${version}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${tag}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION file (${tag})" >&2
+            exit 1
+          fi
+          epoch="$(git log -1 --format=%ct)"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "source_date_epoch=${epoch}" >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: Build & Test (${{ matrix.arch }})
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deb_arch: amd64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            deb_arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Install build, test, and packaging dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential cmake curl ca-certificates git tar dpkg file
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure and build portable release binary
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+        run: |
+          cmake -S . -B build-release \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTERLG_BUILD_TESTS=ON \
+            -DTERLG_STATIC_LIBSTDCXX=ON \
+            -DTERLG_REPRODUCIBLE_BUILD=ON
+          cmake --build build-release --parallel
+
+      - name: Run full test suite before packaging
+        run: |
+          ctest --test-dir build-release --output-on-failure
+
+      - name: Strip binary and verify portability
+        run: |
+          strip build-release/terlg
+          file build-release/terlg
+          ldd build-release/terlg
+          if ldd build-release/terlg | grep -Eq 'libstdc\+\+|libgcc_s'; then
+            echo "ERROR: release binary unexpectedly links dynamically against libstdc++ or libgcc_s" >&2
+            exit 1
+          fi
+          ver_out="$(./build-release/terlg --version)"
+          expected="terlg ${{ needs.validate.outputs.version }}"
+          if [ "${ver_out}" != "${expected}" ]; then
+            echo "ERROR: version mismatch: got '${ver_out}', expected '${expected}'" >&2
+            exit 1
+          fi
+
+      - name: Package release tarball and Debian package
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+        run: |
+          mkdir -p release-out stage/completions
+          install -m 0755 build-release/terlg stage/terlg
+          install -m 0644 LICENSE stage/LICENSE
+          install -m 0644 README.md stage/README.md
+          install -m 0644 VERSION stage/VERSION
+          install -m 0644 shell/completions/terlg.bash stage/completions/terlg.bash
+          install -m 0644 shell/completions/terlg.fish stage/completions/terlg.fish
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+            --mtime="@${SOURCE_DATE_EPOCH}" \
+            -C stage -czf "release-out/terlg-linux-${{ matrix.arch }}.tar.gz" .
+          ./packaging/debian/build-deb.sh \
+            --binary build-release/terlg \
+            --arch "${{ matrix.deb_arch }}" \
+            --out-dir release-out
+          dpkg-deb --info "release-out/terlg_${{ needs.validate.outputs.version }}_${{ matrix.deb_arch }}.deb"
+          dpkg-deb --contents "release-out/terlg_${{ needs.validate.outputs.version }}_${{ matrix.deb_arch }}.deb"
+
+      - name: Upload architecture release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: release-out/*
+          if-no-files-found: error
+
+  publish:
+    name: Generate Checksums & Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all architecture release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate and verify SHA256SUMS
+        run: |
+          cd release-assets
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS' -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: Smoke-test universal installer against built release assets
+        run: |
+          tmp_prefix="$(mktemp -d)"
+          trap 'rm -rf "${tmp_prefix}"' EXIT
+          TERLG_RELEASE_BASE_URL="file://${PWD}/release-assets" \
+          TERLG_LATEST_VERSION="${{ needs.validate.outputs.tag }}" \
+          bash ./install.sh --prefix "${tmp_prefix}" --version "${{ needs.validate.outputs.tag }}"
+          "${tmp_prefix}/bin/terlg" --version
+          bash ./scripts/uninstall.sh --prefix "${tmp_prefix}"
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ needs.validate.outputs.tag }}" \
+            release-assets/* \
+            --title "TERLG ${{ needs.validate.outputs.tag }}" \
+            --generate-notes

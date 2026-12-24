@@ -1,0 +1,48 @@
+Name:           terlg
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Lightweight Linux terminal MPRIS synchronized lyrics viewer
+
+License:        MIT
+URL:            https://github.com/Sopanhaa/terlg
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  cmake >= 3.16
+BuildRequires:  gcc-c++
+BuildRequires:  make
+
+Requires:       curl
+Requires:       playerctl
+
+%description
+TERLG (Terminal Lyrics) is a lightweight C++17 Linux terminal application that
+controls MPRIS-compatible media players via playerctl and displays synchronized
+lyrics from LRCLIB with no external UI framework required.
+
+%prep
+%autosetup
+
+%build
+cmake -S . -B build-rpm \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=%{_prefix} \
+    -DTERLG_BUILD_TESTS=ON \
+    -DTERLG_INSTALL_COMPLETIONS=ON
+cmake --build build-rpm %{?_smp_mflags}
+
+%check
+ctest --test-dir build-rpm --output-on-failure
+
+%install
+DESTDIR=%{buildroot} cmake --install build-rpm
+
+%files
+%license %{_datadir}/doc/terlg/LICENSE
+%doc %{_datadir}/doc/terlg/README.md
+%{_bindir}/terlg
+%{_datadir}/bash-completion/completions/terlg
+%{_datadir}/fish/vendor_completions.d/terlg.fish
+
+%changelog
+* Thu Dec 24 2026 Sopanhaa <laysopanha28@gmail.com> - @VERSION@-1
+- Automated RPM spec generation from VERSION (@VERSION@)

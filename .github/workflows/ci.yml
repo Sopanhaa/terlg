@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & Test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 22.04 GCC Make (x86_64)
+            runner: ubuntu-22.04
+            compiler: g++
+            tool: make
+          - name: Ubuntu 24.04 GCC Make (x86_64)
+            runner: ubuntu-24.04
+            compiler: g++
+            tool: make
+          - name: Ubuntu 24.04 Clang CMake (x86_64)
+            runner: ubuntu-24.04
+            compiler: clang++
+            tool: cmake
+          - name: Ubuntu 24.04 GCC CMake (aarch64)
+            runner: ubuntu-24.04-arm
+            compiler: g++
+            tool: cmake
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and runtime dependencies
+        run: |
+          sudo apt-get update
+          pkgs="build-essential cmake curl playerctl"
+          if [ "${{ matrix.compiler }}" = "clang++" ]; then
+            pkgs="${pkgs} clang"
+          fi
+          sudo apt-get install -y ${pkgs}
+
+      - name: Check dependencies script
+        run: ./scripts/check-dependencies.sh --all
+
+      - name: Build and run tests (${{ matrix.tool }})
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          if [ "${{ matrix.tool }}" = "make" ]; then
+            ./scripts/build.sh --make --test
+            ./build/terlg --version
+            ./build/terlg --check
+          else
+            ./scripts/build.sh --cmake --test
+            ./build/cmake/terlg --version
+            ./build/cmake/terlg --check
+          fi
+
+  distro-matrix:
+    name: Distro Compatibility (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 12 (bookworm)
+            image: debian:bookworm
+            install_cmd: apt-get update && apt-get install -y build-essential cmake curl playerctl
+          - name: Fedora 41
+            image: fedora:41
+            install_cmd: dnf install -y gcc-c++ make cmake curl playerctl
+          - name: Arch Linux
+            image: archlinux:latest
+            install_cmd: pacman -Syu --noconfirm --needed base-devel cmake curl playerctl
+          - name: openSUSE Tumbleweed
+            image: opensuse/tumbleweed
+            install_cmd: zypper --non-interactive install -y gcc-c++ make cmake curl playerctl
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: ${{ matrix.install_cmd }}
+
+      - name: Verify dependency checker
+        run: ./scripts/check-dependencies.sh --all
+
+      - name: Build and test with Make and CMake
+        run: |
+          ./scripts/build.sh --make --test
+          ./scripts/build.sh --cmake --test
+          ./build/terlg --version
+          ./build/terlg --check
+
+  scripts-and-packaging:
+    name: Scripts, Completions, Installer & Packaging
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake curl wget playerctl shellcheck fish
+
+      - name: Lint shell scripts
+        run: |
+          shellcheck \
+            install.sh \
+            build.sh \
+            run.sh \
+            test.sh \
+            scripts/*.sh \
+            packaging/debian/build-deb.sh \
+            packaging/fedora/build-rpm.sh \
+            packaging/arch/build-pkgbuild.sh \
+            tests/test_cli.sh \
+            tests/test_installer.sh
+          shellcheck -s bash shell/completions/terlg.bash
+          bash -n shell/completions/terlg.bash
+          fish -n shell/completions/terlg.fish
+
+      - name: Build binary and run installer test suite
+        run: |
+          ./scripts/build.sh --make --test
+          ./tests/test_installer.sh
+
+      - name: Verify Debian, RPM spec, and Arch PKGBUILD packaging
+        run: |
+          ./packaging/debian/build-deb.sh --binary ./build/terlg
+          dpkg-deb --info dist/terlg_*.deb
+          dpkg-deb --contents dist/terlg_*.deb
+          ./packaging/fedora/build-rpm.sh --spec-only
+          ./packaging/arch/build-pkgbuild.sh --local
