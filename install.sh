@@ -759,6 +759,12 @@ EOF
             if [ -f "${REPO_DIR}/CMakeLists.txt" ]; then
                 cp "${REPO_DIR}/CMakeLists.txt" "${src_dir}/"
             fi
+            if [ -f "${REPO_DIR}/LICENSE" ]; then
+                cp "${REPO_DIR}/LICENSE" "${src_dir}/"
+            fi
+            if [ -f "${REPO_DIR}/README.md" ]; then
+                cp "${REPO_DIR}/README.md" "${src_dir}/"
+            fi
             if [ -d "${REPO_DIR}/shell" ]; then
                 cp -R "${REPO_DIR}/shell" "${src_dir}/"
             fi
@@ -768,6 +774,8 @@ EOF
             mkdir -p "${src_dir}"
             cp -R ./src ./include ./Makefile ./VERSION "${src_dir}/"
             if [ -f "./CMakeLists.txt" ]; then cp ./CMakeLists.txt "${src_dir}/"; fi
+            if [ -f "./LICENSE" ]; then cp ./LICENSE "${src_dir}/"; fi
+            if [ -f "./README.md" ]; then cp ./README.md "${src_dir}/"; fi
             if [ -d "./shell" ]; then cp -R ./shell "${src_dir}/"; fi
         else
             command -v git >/dev/null 2>&1 || die "git is required to clone TERLG source. Install it: $(suggest_install_cmd build)"
