@@ -402,14 +402,22 @@ if [ -f "${REPO_ROOT}/VERSION" ] && [ -f "${REPO_ROOT}/packaging/debian/build-de
             chmod 0755 "${DEB_BIN}"
         fi
         bash "${REPO_ROOT}/packaging/debian/build-deb.sh" --binary "${DEB_BIN}" --out-dir "${PKG_OUT}/deb" > "${WORK_DIR}/t14_deb.log" 2>&1
-        DEB_FILE="$(ls "${PKG_OUT}/deb"/terlg_*.deb | head -n 1)"
+        deb_matches=("${PKG_OUT}/deb"/terlg_*.deb)
+        DEB_FILE="${deb_matches[0]}"
         dpkg-deb --info "${DEB_FILE}" > "${WORK_DIR}/t14_deb_info.log"
         dpkg-deb --contents "${DEB_FILE}" > "${WORK_DIR}/t14_deb_contents.log"
         assert_contains "${WORK_DIR}/t14_deb_info.log" "Package: terlg"
-        assert_contains "${WORK_DIR}/t14_deb_info.log" "Depends: libc6, playerctl, curl"
+        assert_contains "${WORK_DIR}/t14_deb_info.log" "Depends: libc6 (>= 2.35), playerctl, curl"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/bin/terlg"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/bash-completion/completions/terlg"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/fish/vendor_completions.d/terlg.fish"
+        assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/doc/terlg/changelog.Debian.gz"
+        assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/man/man1/terlg.1.gz"
+        if command -v ar >/dev/null 2>&1; then
+            ar t "${DEB_FILE}" > "${WORK_DIR}/t14_deb_ar.log"
+            assert_contains "${WORK_DIR}/t14_deb_ar.log" "control.tar.xz"
+            assert_contains "${WORK_DIR}/t14_deb_ar.log" "data.tar.xz"
+        fi
     fi
     bash "${REPO_ROOT}/packaging/fedora/build-rpm.sh" --spec-only --out-dir "${PKG_OUT}/rpm" > "${WORK_DIR}/t14_rpm.log" 2>&1
     assert_file_exists "${PKG_OUT}/rpm/SPECS/terlg.spec"

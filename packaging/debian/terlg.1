@@ -1,0 +1,79 @@
+.TH TERLG 1 "December 2026" "TERLG" "User Commands"
+.SH NAME
+terlg \- lightweight Linux terminal MPRIS synchronized lyrics viewer
+.SH SYNOPSIS
+.B terlg
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B terlg
+(Terminal Lyrics) is a lightweight C++17 Linux terminal application that
+controls MPRIS-compatible media players through
+.BR playerctl (1)
+and displays synchronized or plain-text lyrics retrieved from LRCLIB using
+.BR curl (1).
+.SH OPTIONS
+.TP
+.BI \-\-player " NAME"
+Select a specific MPRIS player reported by
+.B playerctl \-\-list\-all
+(for example, \fBspotify\fR, \fBvlc\fR, or \fBbrave\fR).
+.TP
+.BI \-\-refresh " SECONDS"
+Set the playback polling interval in seconds (default: \fB0.5\fR; minimum: \fB0.1\fR).
+.TP
+.BI \-\-offset " SECONDS"
+Set the initial lyric timing offset in seconds. Positive values advance lyrics;
+negative values delay lyrics (default: \fB0\fR).
+.TP
+.B \-\-check
+Display TERLG version, executable path, runtime dependency status
+(\fBplayerctl\fR, \fBcurl\fR), detected MPRIS players, and terminal environment.
+Exits with status 0 if all required runtime dependencies are available.
+.TP
+.BR \-V ", " \-\-version
+Display version information and exit.
+.TP
+.BR \-h ", " \-\-help
+Display usage information and exit.
+.SH KEYBOARD CONTROLS
+.TP
+.B Space
+Toggle play/pause.
+.TP
+.BR n " / " b
+Skip to next / previous track.
+.TP
+.BR Tab ", " Shift+Tab ", " Left " / " Right
+Switch between Overview and Lyrics views.
+.TP
+.BR 1 " / " 2
+Open Overview or Lyrics view directly.
+.TP
+.BR Up " / " Down ", " PageUp " / " PageDown ", " Home " / " End
+Scroll lyrics manually (pauses automatic following).
+.TP
+.B f
+Resume automatic synchronized lyric following.
+.TP
+.BR [ " or " \- " / " ] " or " +
+Delay or advance lyric timing by 0.25 seconds.
+.TP
+.B 0
+Reset lyric timing offset to zero.
+.TP
+.BR q " or " Ctrl+C
+Quit and restore terminal settings.
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+When set, disables ANSI color output and uses monochrome styling.
+.TP
+.B TERM
+Determines terminal color capabilities (for example \fBxterm\-256color\fR).
+.SH SEE ALSO
+.BR playerctl (1),
+.BR curl (1)
+.SH AUTHOR
+Sopanhaa <laysopanha28@gmail.com>
+.SH LICENSE
+MIT License. See \fI/usr/share/doc/terlg/copyright\fR.

@@ -1,11 +1,12 @@
 Package: terlg
-Version: @VERSION@
+Version: @DEB_VERSION@
 Section: sound
 Priority: optional
 Architecture: @DEB_ARCH@
 Maintainer: Sopanhaa <laysopanha28@gmail.com>
 Homepage: https://github.com/Sopanhaa/terlg
-Depends: libc6, playerctl, curl
+Depends: libc6 (>= @LIBC_MIN@), playerctl, curl
+Suggests: bash-completion, fish
 Installed-Size: @INSTALLED_SIZE@
 Description: Lightweight Linux terminal MPRIS synchronized lyrics viewer
  TERLG (Terminal Lyrics) is a lightweight C++17 Linux terminal application that
