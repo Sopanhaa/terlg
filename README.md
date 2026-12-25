@@ -1,4 +1,4 @@
-# TERLG — Terminal Lyrics
+# TERLG Terminal Lyrics
 
 A lightweight Linux terminal app that shows synchronized lyrics for the music
 playing in an MPRIS-compatible player.
@@ -86,4 +86,4 @@ package manager, then run TERLG again.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT see [LICENSE](LICENSE).
