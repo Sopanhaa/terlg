@@ -4,18 +4,18 @@ Thank you for your interest in contributing to TERLG!
 
 ## Technology & Design Principles
 
-- Keep the stack minimal: **C++17**, **Bash**, **Fish** (completions), **CMake / Make**, **Markdown**, and **GitHub Actions**.
+- Keep the stack minimal: **C17**, **Bash**, **Fish** (completions), **CMake / Make**, **Markdown**, and **GitHub Actions**.
 - Do not introduce unnecessary runtimes or heavy dependencies (no JavaScript, Node.js, Python, or UI frameworks).
 - Preserve existing CLI options, keyboard shortcuts, and offline test coverage.
-- Keep `VERSION` as the single source of truth — do not hardcode release versions in scripts, packaging templates, or C++ sources.
+- Keep `VERSION` as the single source of truth — do not hardcode release versions in scripts, packaging templates, or C sources.
 - Use Unix LF line endings (enforced by `.gitattributes`).
 
 ## Code Quality Guidelines
 
-### C++
-- Follow modern C++17 best practices with RAII for system resources.
-- Compile cleanly under `-Wall -Wextra -Wpedantic` with both `g++` and `clang++`.
-- Never execute subprocesses through a shell (`posix_spawnp` directly via `tl::run_process`).
+### C
+- Follow the conventions in [ARCHITECTURE.md](ARCHITECTURE.md#conventions). Release everything a function acquires on every path.
+- Compile without warnings with both `gcc` and `clang`, and pass the tests with the sanitizers in [DEVELOPMENT.md](DEVELOPMENT.md#sanitizers).
+- Never execute subprocesses through a shell (`posix_spawnp` directly via `tl_run_process`).
 - Sanitize all untrusted remote/player strings before writing to the terminal.
 
 ### Bash

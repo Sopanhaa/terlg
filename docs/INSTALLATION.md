@@ -4,9 +4,9 @@ This guide covers every supported method for installing **TERLG** (`terlg`) on L
 
 ## 1. Prerequisites
 
-TERLG requires the following runtime tools on Linux:
+TERLG requires the following on Linux:
 
-- `playerctl` (to communicate with MPRIS-compatible music players over D-Bus)
+- `libdbus-1` (to talk to MPRIS-compatible music players; already present on most desktops)
 - `curl` (to fetch lyrics from LRCLIB)
 - `tar` and `sha256sum` (or `shasum`) for the universal installer
 
@@ -14,22 +14,22 @@ TERLG requires the following runtime tools on Linux:
 
 **Ubuntu / Kubuntu / Debian:**
 ```bash
-sudo apt-get update && sudo apt-get install -y playerctl curl
+sudo apt-get update && sudo apt-get install -y libdbus-1-3 curl
 ```
 
 **Fedora:**
 ```bash
-sudo dnf install -y playerctl curl
+sudo dnf install -y dbus-libs curl
 ```
 
 **Arch Linux / EndeavourOS / Manjaro:**
 ```bash
-sudo pacman -S --needed playerctl curl
+sudo pacman -S --needed dbus curl
 ```
 
 **openSUSE:**
 ```bash
-sudo zypper install -y playerctl curl
+sudo zypper install -y libdbus-1-3 curl
 ```
 
 ## 2. Universal Installer (`curl` or `wget`)
@@ -69,7 +69,7 @@ Pass options after `bash -s --`:
 | `--from-source` | Compile and install from source instead of downloading a precompiled binary. |
 | `--allow-source-fallback` | Automatically compile from source if no compatible precompiled binary exists. |
 | `--no-completions` | Skip installing Bash and Fish completion scripts. |
-| `--strict-deps` | Abort if `playerctl` or `curl` is missing. |
+| `--strict-deps` | Abort if `libdbus-1` or `curl` is missing. |
 | `--dry-run` | Print planned actions without modifying the filesystem. |
 
 Examples:
@@ -111,6 +111,19 @@ If no compatible precompiled binary exists for your CPU architecture (for exampl
 
 ## 4. Manual Build & Installation
 
+You need GCC or Clang, `pkg-config`, the D-Bus development files, and `make` or CMake 3.16+:
+
+```bash
+# Ubuntu / Debian
+sudo apt-get install -y build-essential pkg-config libdbus-1-dev cmake
+# Fedora
+sudo dnf install -y gcc pkgconf-pkg-config dbus-devel make cmake
+# Arch Linux
+sudo pacman -S --needed base-devel dbus cmake
+# openSUSE
+sudo zypper install -y gcc pkg-config dbus-1-devel make cmake
+```
+
 ### Using Make
 
 ```bash
@@ -147,7 +160,7 @@ sudo apt install ./dist/terlg_*.deb
 
 ### Fedora / openSUSE (`.rpm`)
 
-Requires `rpm-build`, `cmake`, `gcc-c++`, and `make`:
+Requires `rpm-build`, `cmake`, `gcc`, `make`, and `dbus-devel` (openSUSE: `dbus-1-devel`):
 
 ```bash
 ./packaging/fedora/build-rpm.sh
@@ -165,7 +178,7 @@ To inspect the rendered spec file without `rpmbuild`:
 
 ### Arch Linux / EndeavourOS / Manjaro (`PKGBUILD`)
 
-Requires `base-devel` and `cmake`:
+Requires `base-devel`, `dbus`, and `cmake`:
 
 ```bash
 ./packaging/arch/build-pkgbuild.sh --local --build
