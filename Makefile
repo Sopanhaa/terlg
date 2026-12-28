@@ -35,7 +35,7 @@ CC ?= cc
 CFLAGS ?= -O2 -g
 C_FLAGS = -std=c17 $(CFLAGS) -Isrc -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\" -pthread -MMD -MP \
 	-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wvla
-C_OBJECTS := $(patsubst src/%.c,build/c/%.o,$(wildcard src/*/*.c))
+C_OBJECTS := $(patsubst src/%.c,build/c/%.o,src/app.c $(wildcard src/*/*.c))
 C_TEST_BINS := $(patsubst tests/%.c,build/c/tests/%,$(wildcard tests/test_*.c))
 
 UNAME_M := $(shell uname -m)
@@ -82,7 +82,12 @@ build/c/%.o: src/%.c VERSION
 build/c/tests/%: build/c/tests/%.o $(C_OBJECTS)
 	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
 
-test: all $(TEST_BINS) $(C_TEST_BINS)
+build/terlg-c: build/c/main.o $(C_OBJECTS)
+	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
+
+test: all build/terlg-c $(TEST_BINS) $(C_TEST_BINS)
+	@build/tests/test_terminal "$(CURDIR)/build/terlg-c"
+	@sh tests/test_cli.sh "$(CURDIR)/build/terlg-c"
 	@set -e; for test in $(C_TEST_BINS); do "$$test"; done
 	@set -e; for test in $(TEST_BINS); do \
 		if [ "$$test" = "build/tests/test_terminal" ]; then \

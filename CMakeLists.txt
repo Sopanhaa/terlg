@@ -44,6 +44,7 @@ endif()
 target_link_libraries(terlg_options INTERFACE Threads::Threads m)
 
 add_library(terlg_c STATIC
+    src/app.c
     src/config/config.c
     src/lyrics/http.c
     src/lyrics/json.c
@@ -54,6 +55,9 @@ add_library(terlg_c STATIC
     src/player/playback_clock.c
     src/player/player.c
     src/player/track.c
+    src/ui/terminal.c
+    src/ui/text_layout.c
+    src/ui/view.c
     src/util/cancel.c
     src/util/monotonic.c
     src/util/process.c
@@ -61,6 +65,9 @@ add_library(terlg_c STATIC
     src/util/text.c
 )
 target_link_libraries(terlg_c PUBLIC terlg_options)
+
+add_executable(terlg-c src/main.c)
+target_link_libraries(terlg-c PRIVATE terlg_c)
 
 add_library(terlg_core STATIC
     src/lyrics_loader.cpp
@@ -145,11 +152,15 @@ install(FILES
 )
 
 if(BUILD_TESTING AND TERLG_BUILD_TESTS)
-    foreach(test_name IN ITEMS test_core test_loader test_lyrics test_player test_process)
+    foreach(test_name IN ITEMS test_core test_loader test_lyrics test_player test_process test_ui)
         add_executable(c_${test_name} "tests/${test_name}.c")
         target_link_libraries(c_${test_name} PRIVATE terlg_c)
         add_test(NAME c_${test_name} COMMAND c_${test_name})
     endforeach()
+    add_test(NAME c_test_terminal COMMAND test_terminal "$<TARGET_FILE:terlg-c>")
+    add_test(NAME c_test_cli
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh" "$<TARGET_FILE:terlg-c>"
+    )
 
     foreach(test_name IN ITEMS test_core test_loader test_process test_service test_ui)
         add_executable(${test_name} "tests/${test_name}.cpp")

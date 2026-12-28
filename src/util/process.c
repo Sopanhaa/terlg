@@ -53,7 +53,7 @@ static bool executable_file(const char *path) {
 }
 
 bool tl_find_command(const char *name, tl_str *path) {
-    tl_str_clear(path);
+    tl_str_free(path);
     if (!*name) return false;
     if (strchr(name, '/')) {
         if (!executable_file(name)) return false;
@@ -73,7 +73,7 @@ bool tl_find_command(const char *name, tl_str *path) {
         if (end == TL_NPOS) break;
         start = end + 1;
     }
-    tl_str_clear(path);
+    tl_str_free(path);
     return false;
 }
 
