@@ -46,6 +46,7 @@ target_link_libraries(terlg_options INTERFACE Threads::Threads m)
 add_library(terlg_c STATIC
     src/config/config.c
     src/player/playback_clock.c
+    src/player/player.c
     src/player/track.c
     src/util/cancel.c
     src/util/monotonic.c
@@ -138,7 +139,7 @@ install(FILES
 )
 
 if(BUILD_TESTING AND TERLG_BUILD_TESTS)
-    foreach(test_name IN ITEMS test_core test_process)
+    foreach(test_name IN ITEMS test_core test_player test_process)
         add_executable(c_${test_name} "tests/${test_name}.c")
         target_link_libraries(c_${test_name} PRIVATE terlg_c)
         add_test(NAME c_${test_name} COMMAND c_${test_name})
