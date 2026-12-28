@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/VERSION"
@@ -9,7 +9,7 @@ string(STRIP "${TERLG_VERSION_RAW}" TERLG_VERSION)
 project(terlg
     VERSION ${TERLG_VERSION}
     DESCRIPTION "Lightweight Linux terminal MPRIS synchronized lyrics viewer"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 include(GNUInstallDirs)
@@ -18,9 +18,42 @@ include(CTest)
 option(TERLG_BUILD_TESTS "Build TERLG unit and integration tests" ON)
 option(TERLG_STATIC_LIBSTDCXX "Statically link libstdc++ and libgcc for portable Linux binaries" OFF)
 option(TERLG_REPRODUCIBLE_BUILD "Enable reproducible build flags (-ffile-prefix-map)" OFF)
+set(TERLG_SANITIZE "" CACHE STRING "Sanitizers for Debug builds, e.g. address,undefined or thread")
 option(TERLG_INSTALL_COMPLETIONS "Install Bash and Fish shell completions" ON)
 
 find_package(Threads REQUIRED)
+
+# C17 implementation, built beside the C++ one until the migration is complete.
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+add_library(terlg_options INTERFACE)
+target_include_directories(terlg_options INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_definitions(terlg_options INTERFACE _GNU_SOURCE TERLG_VERSION="${PROJECT_VERSION}")
+target_compile_options(terlg_options INTERFACE
+    -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wvla
+)
+if(TERLG_REPRODUCIBLE_BUILD)
+    target_compile_options(terlg_options INTERFACE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+endif()
+if(TERLG_SANITIZE)
+    target_compile_options(terlg_options INTERFACE "-fsanitize=${TERLG_SANITIZE}" -fno-omit-frame-pointer)
+    target_link_options(terlg_options INTERFACE "-fsanitize=${TERLG_SANITIZE}")
+endif()
+target_link_libraries(terlg_options INTERFACE Threads::Threads m)
+
+add_library(terlg_c STATIC
+    src/config/config.c
+    src/player/playback_clock.c
+    src/player/track.c
+    src/util/cancel.c
+    src/util/monotonic.c
+    src/util/process.c
+    src/util/str.c
+    src/util/text.c
+)
+target_link_libraries(terlg_c PUBLIC terlg_options)
 
 add_library(terlg_core STATIC
     src/lyrics_loader.cpp
@@ -105,6 +138,12 @@ install(FILES
 )
 
 if(BUILD_TESTING AND TERLG_BUILD_TESTS)
+    foreach(test_name IN ITEMS test_core test_process)
+        add_executable(c_${test_name} "tests/${test_name}.c")
+        target_link_libraries(c_${test_name} PRIVATE terlg_c)
+        add_test(NAME c_${test_name} COMMAND c_${test_name})
+    endforeach()
+
     foreach(test_name IN ITEMS test_core test_loader test_process test_service test_ui)
         add_executable(${test_name} "tests/${test_name}.cpp")
         set_target_properties(${test_name} PROPERTIES CXX_EXTENSIONS OFF)

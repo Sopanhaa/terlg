@@ -30,6 +30,14 @@ TEST_SOURCES := $(wildcard tests/test_*.cpp)
 TEST_OBJECTS := $(patsubst tests/%.cpp,build/tests/%.o,$(TEST_SOURCES))
 TEST_BINS := $(patsubst tests/%.cpp,build/tests/%,$(TEST_SOURCES))
 
+# C17 implementation, built beside the C++ one until the migration is complete.
+CC ?= cc
+CFLAGS ?= -O2 -g
+C_FLAGS = -std=c17 $(CFLAGS) -Isrc -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\" -pthread -MMD -MP \
+	-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wvla
+C_OBJECTS := $(patsubst src/%.c,build/c/%.o,$(wildcard src/*/*.c))
+C_TEST_BINS := $(patsubst tests/%.c,build/c/tests/%,$(wildcard tests/test_*.c))
+
 UNAME_M := $(shell uname -m)
 ARCH := $(if $(filter amd64 x86_64,$(UNAME_M)),x86_64,$(if $(filter arm64 aarch64,$(UNAME_M)),aarch64,$(UNAME_M)))
 DIST_ARCHIVE := dist/terlg-linux-$(ARCH).tar.gz
@@ -63,7 +71,19 @@ build/tests/%: build/tests/%.o $(LIB_OBJECTS)
 	@mkdir -p $(@D)
 	$(CXX) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
-test: all $(TEST_BINS)
+build/c/tests/%.o: tests/%.c VERSION
+	@mkdir -p $(@D)
+	$(CC) $(C_FLAGS) -c $< -o $@
+
+build/c/%.o: src/%.c VERSION
+	@mkdir -p $(@D)
+	$(CC) $(C_FLAGS) -c $< -o $@
+
+build/c/tests/%: build/c/tests/%.o $(C_OBJECTS)
+	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
+
+test: all $(TEST_BINS) $(C_TEST_BINS)
+	@set -e; for test in $(C_TEST_BINS); do "$$test"; done
 	@set -e; for test in $(TEST_BINS); do \
 		if [ "$$test" = "build/tests/test_terminal" ]; then \
 			"$$test" "$(CURDIR)/build/terlg"; \
@@ -112,4 +132,4 @@ clean:
 	$(RM) -r build dist
 
 .SECONDARY: $(TEST_OBJECTS)
--include $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)
+-include $(C_OBJECTS:.o=.d) $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)
