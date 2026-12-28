@@ -45,6 +45,12 @@ target_link_libraries(terlg_options INTERFACE Threads::Threads m)
 
 add_library(terlg_c STATIC
     src/config/config.c
+    src/lyrics/http.c
+    src/lyrics/json.c
+    src/lyrics/loader.c
+    src/lyrics/lrc.c
+    src/lyrics/lyrics.c
+    src/lyrics/search.c
     src/player/playback_clock.c
     src/player/player.c
     src/player/track.c
@@ -139,7 +145,7 @@ install(FILES
 )
 
 if(BUILD_TESTING AND TERLG_BUILD_TESTS)
-    foreach(test_name IN ITEMS test_core test_player test_process)
+    foreach(test_name IN ITEMS test_core test_loader test_lyrics test_player test_process)
         add_executable(c_${test_name} "tests/${test_name}.c")
         target_link_libraries(c_${test_name} PRIVATE terlg_c)
         add_test(NAME c_${test_name} COMMAND c_${test_name})
