@@ -80,7 +80,6 @@ main() {
             "${REPO_ROOT}/Makefile" \
             "${REPO_ROOT}/README.md" \
             "${REPO_ROOT}/VERSION" \
-            "${REPO_ROOT}/include" \
             "${REPO_ROOT}/shell" \
             "${REPO_ROOT}/src" \
             "${REPO_ROOT}/tests" \

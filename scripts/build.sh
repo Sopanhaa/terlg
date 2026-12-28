@@ -7,7 +7,6 @@ REPO_ROOT="$(cd -P -- "${SCRIPT_DIR}/.." && pwd)"
 
 TOOL="make"
 BUILD_TYPE="Release"
-STATIC_LIBSTDCXX=0
 REPRODUCIBLE=0
 STRIP_BINARY=0
 RUN_TESTS=0
@@ -78,7 +77,7 @@ Options:
   --cmake             Build using CMake (into build/cmake)
   --release           Optimized release build (default)
   --debug             Debug build (-O0 -g)
-  --static-libstdcxx  Statically link libstdc++ and libgcc for portable Linux binaries
+  --static-libstdcxx  Accepted for compatibility; TERLG no longer uses libstdc++
   --reproducible      Enable reproducible build flags (-ffile-prefix-map)
   --strip             Strip debug symbols from the built binary
   --test              Run the automated test suite after building
@@ -112,8 +111,8 @@ require_cmd() {
     fi
 }
 
-has_cxx_compiler() {
-    command -v "${CXX:-}" >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1
+has_c_compiler() {
+    command -v "${CC:-cc}" >/dev/null 2>&1
 }
 
 main() {
@@ -123,7 +122,7 @@ main() {
             --cmake) TOOL="cmake" ;;
             --release) BUILD_TYPE="Release" ;;
             --debug) BUILD_TYPE="Debug" ;;
-            --static-libstdcxx) STATIC_LIBSTDCXX=1 ;;
+            --static-libstdcxx) ;;
             --reproducible) REPRODUCIBLE=1 ;;
             --strip) STRIP_BINARY=1 ;;
             --test) RUN_TESTS=1 ;;
@@ -147,8 +146,8 @@ main() {
         shift
     done
 
-    if ! has_cxx_compiler; then
-        printf 'Error: no C++17 compiler found (c++, g++, or clang++).\n' >&2
+    if ! has_c_compiler; then
+        printf 'Error: C compiler "%s" not found. Install GCC or Clang, or set CC.\n' "${CC:-cc}" >&2
         if [ -x "${SCRIPT_DIR}/check-dependencies.sh" ]; then
             printf 'Hint: %s\n' "$("${SCRIPT_DIR}/check-dependencies.sh" --build --install-cmd)" >&2
         fi
@@ -171,9 +170,6 @@ main() {
             -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
             -DTERLG_BUILD_TESTS=ON
         )
-        if [ "${STATIC_LIBSTDCXX}" -eq 1 ]; then
-            cmake_args+=(-DTERLG_STATIC_LIBSTDCXX=ON)
-        fi
         if [ "${REPRODUCIBLE}" -eq 1 ]; then
             cmake_args+=(-DTERLG_REPRODUCIBLE_BUILD=ON)
         fi
@@ -193,14 +189,13 @@ main() {
         local make_args=(
             -C "${REPO_ROOT}"
             -j "${jobs}"
-            "STATIC_LIBSTDCXX=${STATIC_LIBSTDCXX}"
             "REPRODUCIBLE=${REPRODUCIBLE}"
             "STRIP_BINARY=${STRIP_BINARY}"
         )
         if [ "${BUILD_TYPE}" = "Debug" ]; then
-            make_args+=("CXXFLAGS=-O0 -g")
+            make_args+=("CFLAGS=-O0 -g")
         else
-            make_args+=("CXXFLAGS=-O2")
+            make_args+=("CFLAGS=-O2")
         fi
         make "${make_args[@]}" all
         if [ "${RUN_TESTS}" -eq 1 ]; then

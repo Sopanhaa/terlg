@@ -63,7 +63,7 @@ Options:
   --allow-source-fallback  Automatically build from source if no compatible binary exists
   --repo-dir DIR           Use an existing local TERLG checkout for --from-source
   --no-completions         Skip installing Bash and Fish completions
-  --strict-deps            Fail installation if runtime dependencies (playerctl/curl) are missing
+  --strict-deps            Fail installation if runtime dependencies (libdbus/curl) are missing
   --dry-run                Show planned actions without modifying files
   -h, --help               Show this help message
 EOF
@@ -202,56 +202,66 @@ EOF
         fi
     done
 
+    # Succeeds when the D-Bus client library that terlg links to is installed.
+    has_libdbus() {
+        local lib
+        for lib in /usr/lib/libdbus-1.so.3 /usr/lib64/libdbus-1.so.3 /usr/lib/*/libdbus-1.so.3 \
+            /lib/libdbus-1.so.3 /lib64/libdbus-1.so.3 /lib/*/libdbus-1.so.3; do
+            if [ -e "${lib}" ]; then return 0; fi
+        done
+        ldconfig -p 2>/dev/null | grep -q 'libdbus-1\.so\.3'
+    }
+
     suggest_install_cmd() {
         local kind="$1"
         case "${PKG_MANAGER}" in
             apt-get)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo apt-get update && sudo apt-get install -y build-essential cmake git'
+                    printf 'sudo apt-get update && sudo apt-get install -y build-essential pkg-config libdbus-1-dev cmake git'
                 else
-                    printf 'sudo apt-get update && sudo apt-get install -y playerctl curl'
+                    printf 'sudo apt-get update && sudo apt-get install -y libdbus-1-3 curl'
                 fi
                 ;;
             dnf)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo dnf install -y gcc-c++ make cmake git'
+                    printf 'sudo dnf install -y gcc pkgconf-pkg-config dbus-devel make cmake git'
                 else
-                    printf 'sudo dnf install -y playerctl curl'
+                    printf 'sudo dnf install -y dbus-libs curl'
                 fi
                 ;;
             yum)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo yum install -y gcc-c++ make cmake git'
+                    printf 'sudo yum install -y gcc pkgconf-pkg-config dbus-devel make cmake git'
                 else
-                    printf 'sudo yum install -y playerctl curl'
+                    printf 'sudo yum install -y dbus-libs curl'
                 fi
                 ;;
             pacman)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo pacman -S --needed base-devel cmake git'
+                    printf 'sudo pacman -S --needed base-devel dbus cmake git'
                 else
-                    printf 'sudo pacman -S --needed playerctl curl'
+                    printf 'sudo pacman -S --needed dbus curl'
                 fi
                 ;;
             zypper)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo zypper install -y gcc-c++ make cmake git'
+                    printf 'sudo zypper install -y gcc pkg-config dbus-1-devel make cmake git'
                 else
-                    printf 'sudo zypper install -y playerctl curl'
+                    printf 'sudo zypper install -y libdbus-1-3 curl'
                 fi
                 ;;
             apk)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo apk add build-base cmake git'
+                    printf 'sudo apk add build-base pkgconf dbus-dev cmake git'
                 else
-                    printf 'sudo apk add playerctl curl'
+                    printf 'sudo apk add dbus-libs curl'
                 fi
                 ;;
             *)
                 if [ "${kind}" = "build" ]; then
-                    printf 'Install a C++17 compiler (g++/clang++), make (or cmake), and git using your package manager'
+                    printf 'Install a C17 compiler (gcc/clang), pkg-config, the D-Bus development files, make (or cmake), and git using your package manager'
                 else
-                    printf 'Install playerctl and curl using your distribution package manager'
+                    printf 'Install the D-Bus client library (libdbus-1) and curl using your distribution package manager'
                 fi
                 ;;
         esac
@@ -314,15 +324,18 @@ EOF
         info "  Target prefix:   ${PREFIX} (bin: ${BIN_DIR})"
 
         local missing=0
-        local dep
-        for dep in playerctl curl; do
-            if command -v "${dep}" >/dev/null 2>&1; then
-                ok "Runtime dependency ${dep}: $(command -v "${dep}")"
-            else
-                warn "Missing runtime dependency: ${dep}"
-                missing=1
-            fi
-        done
+        if has_libdbus; then
+            ok "Runtime dependency libdbus-1: installed"
+        else
+            warn "Missing runtime dependency: libdbus-1"
+            missing=1
+        fi
+        if command -v curl >/dev/null 2>&1; then
+            ok "Runtime dependency curl: $(command -v curl)"
+        else
+            warn "Missing runtime dependency: curl"
+            missing=1
+        fi
 
         if [ -x "${BIN_DIR}/terlg" ]; then
             ok "Installed binary: ${BIN_DIR}/terlg ($("${BIN_DIR}/terlg" --version 2>/dev/null || printf 'unknown version'))"
@@ -459,12 +472,8 @@ EOF
 
     # Check runtime dependencies early and advise clearly
     local runtime_missing=()
-    local dep
-    for dep in playerctl curl; do
-        if ! command -v "${dep}" >/dev/null 2>&1; then
-            runtime_missing+=("${dep}")
-        fi
-    done
+    if ! has_libdbus; then runtime_missing+=("libdbus-1"); fi
+    if ! command -v curl >/dev/null 2>&1; then runtime_missing+=("curl"); fi
     if [ "${#runtime_missing[@]}" -gt 0 ]; then
         local missing_joined
         missing_joined="$(IFS=' '; printf '%s' "${runtime_missing[*]}")"
@@ -739,23 +748,27 @@ EOF
     # -------------------------------------------------------------------------
     install_from_source() {
         info "Starting source build..."
-        local cxx_found=0
-        if command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1; then
-            cxx_found=1
+        local cc_found=0
+        if command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1; then
+            cc_found=1
         fi
-        if [ "${cxx_found}" -eq 0 ]; then
-            die "No C++17 compiler (g++/clang++/c++) found. Install build tools: $(suggest_install_cmd build)"
+        if [ "${cc_found}" -eq 0 ]; then
+            die "No C17 compiler (gcc/clang/cc) found. Install build tools: $(suggest_install_cmd build)"
         fi
         if ! command -v make >/dev/null 2>&1 && ! command -v cmake >/dev/null 2>&1; then
             die "Neither make nor cmake is installed. Install build tools: $(suggest_install_cmd build)"
         fi
 
+        if ! pkg-config --exists dbus-1 2>/dev/null; then
+            die "pkg-config or the D-Bus development files are missing. Install build tools: $(suggest_install_cmd build)"
+        fi
+
         local src_dir=""
-        if [ -n "${REPO_DIR}" ] && [ -f "${REPO_DIR}/Makefile" ] && [ -f "${REPO_DIR}/src/main.cpp" ]; then
+        if [ -n "${REPO_DIR}" ] && [ -f "${REPO_DIR}/Makefile" ] && [ -f "${REPO_DIR}/src/main.c" ]; then
             src_dir="${TMP_DIR}/source"
             info "Copying local source checkout from ${REPO_DIR}..."
             mkdir -p "${src_dir}"
-            cp -R "${REPO_DIR}/src" "${REPO_DIR}/include" "${REPO_DIR}/Makefile" "${REPO_DIR}/VERSION" "${src_dir}/"
+            cp -R "${REPO_DIR}/src" "${REPO_DIR}/Makefile" "${REPO_DIR}/VERSION" "${src_dir}/"
             if [ -f "${REPO_DIR}/CMakeLists.txt" ]; then
                 cp "${REPO_DIR}/CMakeLists.txt" "${src_dir}/"
             fi
@@ -768,11 +781,11 @@ EOF
             if [ -d "${REPO_DIR}/shell" ]; then
                 cp -R "${REPO_DIR}/shell" "${src_dir}/"
             fi
-        elif [ -f "./Makefile" ] && [ -f "./src/main.cpp" ] && [ -f "./VERSION" ]; then
+        elif [ -f "./Makefile" ] && [ -f "./src/main.c" ] && [ -f "./VERSION" ]; then
             src_dir="${TMP_DIR}/source"
             info "Copying local source checkout from current directory..."
             mkdir -p "${src_dir}"
-            cp -R ./src ./include ./Makefile ./VERSION "${src_dir}/"
+            cp -R ./src ./Makefile ./VERSION "${src_dir}/"
             if [ -f "./CMakeLists.txt" ]; then cp ./CMakeLists.txt "${src_dir}/"; fi
             if [ -f "./LICENSE" ]; then cp ./LICENSE "${src_dir}/"; fi
             if [ -f "./README.md" ]; then cp ./README.md "${src_dir}/"; fi
@@ -809,7 +822,7 @@ EOF
             built_bin="${src_dir}/build-cmake/terlg"
         else
             info "Building with Make (${jobs} job(s))..."
-            make -C "${src_dir}" -j "${jobs}" CXXFLAGS="-O2" all
+            make -C "${src_dir}" -j "${jobs}" CFLAGS="-O2" all
             built_bin="${src_dir}/build/terlg"
         fi
 
@@ -844,7 +857,7 @@ EOF
             exit 0
         fi
         err "Supported precompiled architectures: x86_64, aarch64."
-        info "Source-build fallback: re-run with '--from-source' (requires C++17 compiler and make/cmake)."
+        info "Source-build fallback: re-run with '--from-source' (requires C17 compiler and make/cmake)."
         info "  Example: ./install.sh --from-source"
         exit 1
     fi

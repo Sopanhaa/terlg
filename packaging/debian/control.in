@@ -5,9 +5,9 @@ Priority: optional
 Architecture: @DEB_ARCH@
 Maintainer: Sopanhaa <laysopanha28@gmail.com>
 Homepage: https://github.com/Sopanhaa/terlg
-Depends: libc6, playerctl, curl
+Depends: libc6, libdbus-1-3, curl
 Installed-Size: @INSTALLED_SIZE@
 Description: Lightweight Linux terminal MPRIS synchronized lyrics viewer
- TERLG (Terminal Lyrics) is a lightweight C++17 Linux terminal application that
- controls MPRIS-compatible media players via playerctl and displays synchronized
+ TERLG (Terminal Lyrics) is a lightweight C17 Linux terminal application that
+ controls MPRIS-compatible media players over D-Bus and displays synchronized
  lyrics from LRCLIB with no external UI framework required.

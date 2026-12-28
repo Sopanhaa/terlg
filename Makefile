@@ -1,34 +1,36 @@
 VERSION := $(shell tr -d ' \t\r\n' < VERSION)
 
-CXX ?= c++
+CC ?= cc
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
 DESTDIR ?=
 
-STATIC_LIBSTDCXX ?= 0
+PKG_CONFIG ?= pkg-config
+DBUS_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags dbus-1)
+DBUS_LIBS ?= $(shell $(PKG_CONFIG) --libs dbus-1)
+
 REPRODUCIBLE ?= 0
 STRIP_BINARY ?= 0
 
-CPPFLAGS += -Iinclude -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\"
-CXXFLAGS ?= -O2 -g
-CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
-LDFLAGS += -pthread
+# CFLAGS, CPPFLAGS, LDFLAGS and LDLIBS can be overridden; these are required.
+CFLAGS ?= -O2 -g
+ALL_CPPFLAGS = -Isrc -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\" $(DBUS_CFLAGS) $(CPPFLAGS)
+ALL_CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
+	-Wmissing-prototypes -Wformat=2 -Wvla -pthread -MMD -MP $(CFLAGS)
+ALL_LDFLAGS = -pthread $(LDFLAGS)
+ALL_LDLIBS = $(DBUS_LIBS) -lm $(LDLIBS)
 
 ifeq ($(REPRODUCIBLE),1)
-CXXFLAGS += -ffile-prefix-map=$(CURDIR)=.
+ALL_CFLAGS += -ffile-prefix-map=$(CURDIR)=.
 endif
 
-ifeq ($(STATIC_LIBSTDCXX),1)
-LDFLAGS += -static-libstdc++ -static-libgcc
-endif
-
-SOURCES := $(wildcard src/*.cpp)
-OBJECTS := $(patsubst src/%.cpp,build/%.o,$(SOURCES))
-LIB_OBJECTS := $(filter-out build/main.o,$(OBJECTS))
-TEST_SOURCES := $(wildcard tests/test_*.cpp)
-TEST_OBJECTS := $(patsubst tests/%.cpp,build/tests/%.o,$(TEST_SOURCES))
-TEST_BINS := $(patsubst tests/%.cpp,build/tests/%,$(TEST_SOURCES))
+SOURCES := $(wildcard src/*.c src/*/*.c)
+OBJECTS := $(patsubst src/%.c,build/obj/%.o,$(SOURCES))
+LIB_OBJECTS := $(filter-out build/obj/main.o,$(OBJECTS))
+TEST_SOURCES := $(wildcard tests/test_*.c)
+TEST_OBJECTS := $(patsubst tests/%.c,build/tests/%.o,$(TEST_SOURCES))
+TEST_BINS := $(patsubst tests/%.c,build/tests/%,$(TEST_SOURCES))
 
 UNAME_M := $(shell uname -m)
 ARCH := $(if $(filter amd64 x86_64,$(UNAME_M)),x86_64,$(if $(filter arm64 aarch64,$(UNAME_M)),aarch64,$(UNAME_M)))
@@ -43,7 +45,7 @@ version:
 
 build/terlg: $(OBJECTS)
 	@mkdir -p $(@D)
-	$(CXX) $(OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+	$(CC) $(ALL_CFLAGS) $(OBJECTS) $(ALL_LDFLAGS) $(ALL_LDLIBS) -o $@
 ifeq ($(STRIP_BINARY),1)
 	strip $@
 endif
@@ -51,25 +53,29 @@ endif
 build/terminal-lyrics: build/terlg
 	@ln -sf terlg $@
 
-build/%.o: src/%.cpp VERSION
+build/obj/%.o: src/%.c VERSION
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CC) $(ALL_CPPFLAGS) $(ALL_CFLAGS) -c $< -o $@
 
-build/tests/%.o: tests/%.cpp VERSION
+build/tests/%.o: tests/%.c VERSION
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CC) $(ALL_CPPFLAGS) $(ALL_CFLAGS) -c $< -o $@
+
+build/tests/mock_player: build/tests/mock_player.o
+	$(CC) $(ALL_CFLAGS) $^ $(ALL_LDFLAGS) $(ALL_LDLIBS) -o $@
 
 build/tests/%: build/tests/%.o $(LIB_OBJECTS)
-	@mkdir -p $(@D)
-	$(CXX) $^ $(LDFLAGS) $(LDLIBS) -o $@
+	$(CC) $(ALL_CFLAGS) $^ $(ALL_LDFLAGS) $(ALL_LDLIBS) -o $@
 
-test: all $(TEST_BINS)
+# Exit status 77 means that a test was skipped.
+test: all $(TEST_BINS) build/tests/mock_player
 	@set -e; for test in $(TEST_BINS); do \
-		if [ "$$test" = "build/tests/test_terminal" ]; then \
-			"$$test" "$(CURDIR)/build/terlg"; \
-		else \
-			"$$test"; \
-		fi; \
+		case "$$test" in \
+			*/test_mpris) set -- build/tests/mock_player ;; \
+			*/test_terminal) set -- build/tests/mock_player "$(CURDIR)/build/terlg" ;; \
+			*) set -- ;; \
+		esac; \
+		"$$test" "$$@" || [ $$? -eq 77 ]; \
 	done
 	@sh tests/test_cli.sh "$(CURDIR)/build/terlg"
 
@@ -111,5 +117,5 @@ dist: all
 clean:
 	$(RM) -r build dist
 
-.SECONDARY: $(TEST_OBJECTS)
--include $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)
+.SECONDARY: $(TEST_OBJECTS) build/tests/mock_player.o
+-include $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d) build/tests/mock_player.d

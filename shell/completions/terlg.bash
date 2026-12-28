@@ -1,5 +1,11 @@
 # Bash completion for terlg (Terminal Lyrics)
 
+# Lists the MPRIS players on the session bus.
+_terlg_players() {
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames 2>/dev/null |
+        sed -n -e '/MediaPlayer2\.playerctld"/d' -e 's/.*"org\.mpris\.MediaPlayer2\.\([^"]*\)".*/\1/p'
+}
+
 _terlg_completions() {
     local cur prev words cword
     cur="${COMP_WORDS[COMP_CWORD]}"
@@ -15,10 +21,8 @@ _terlg_completions() {
         --player=*)
             local prefix="--player="
             local val="${cur#--player=}"
-            local players=""
-            if command -v playerctl >/dev/null 2>&1; then
-                players="$(playerctl --list-all 2>/dev/null || true)"
-            fi
+            local players
+            players="$(_terlg_players)"
             COMPREPLY=()
             local item
             for item in ${players}; do
@@ -56,14 +60,10 @@ _terlg_completions() {
 
     case "${prev}" in
         --player)
-            if command -v playerctl >/dev/null 2>&1; then
-                local players
-                players="$(playerctl --list-all 2>/dev/null || true)"
-                # shellcheck disable=SC2207
-                COMPREPLY=($(compgen -W "${players}" -- "${cur}"))
-            else
-                COMPREPLY=()
-            fi
+            local players
+            players="$(_terlg_players)"
+            # shellcheck disable=SC2207
+            COMPREPLY=($(compgen -W "${players}" -- "${cur}"))
             return 0
             ;;
         --refresh)
