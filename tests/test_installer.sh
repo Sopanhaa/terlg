@@ -421,7 +421,7 @@ fi
 # ---------------------------------------------------------------------------
 # 15. Source-build fallback (runs full source build when compiler + make/cmake exist)
 # ---------------------------------------------------------------------------
-if (command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1) && \
+if (command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1) && \
    (command -v make >/dev/null 2>&1 || command -v cmake >/dev/null 2>&1); then
     PREFIX_SRC="${WORK_DIR}/prefix-src"
     PATH="${TEST_PATH}" \
@@ -433,7 +433,7 @@ if (command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command 
     assert_file_missing "${PREFIX_SRC}/bin/terlg"
     pass "Source-build fallback (--from-source) build, install, verify, and uninstall"
 else
-    printf '  [SKIP] Source-build fallback test (no C++ compiler + make/cmake installed)\n'
+    printf '  [SKIP] Source-build fallback test (no C compiler + make/cmake installed)\n'
 fi
 
 printf 'All %d installer & distribution tests passed!\n' "${PASS_COUNT}"

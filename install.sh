@@ -214,14 +214,14 @@ EOF
                 ;;
             dnf)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo dnf install -y gcc-c++ make cmake git'
+                    printf 'sudo dnf install -y gcc make cmake git'
                 else
                     printf 'sudo dnf install -y playerctl curl'
                 fi
                 ;;
             yum)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo yum install -y gcc-c++ make cmake git'
+                    printf 'sudo yum install -y gcc make cmake git'
                 else
                     printf 'sudo yum install -y playerctl curl'
                 fi
@@ -235,7 +235,7 @@ EOF
                 ;;
             zypper)
                 if [ "${kind}" = "build" ]; then
-                    printf 'sudo zypper install -y gcc-c++ make cmake git'
+                    printf 'sudo zypper install -y gcc make cmake git'
                 else
                     printf 'sudo zypper install -y playerctl curl'
                 fi
@@ -249,7 +249,7 @@ EOF
                 ;;
             *)
                 if [ "${kind}" = "build" ]; then
-                    printf 'Install a C++17 compiler (g++/clang++), make (or cmake), and git using your package manager'
+                    printf 'Install a C17 compiler (gcc/clang), make (or cmake), and git using your package manager'
                 else
                     printf 'Install playerctl and curl using your distribution package manager'
                 fi
@@ -739,23 +739,23 @@ EOF
     # -------------------------------------------------------------------------
     install_from_source() {
         info "Starting source build..."
-        local cxx_found=0
-        if command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1; then
-            cxx_found=1
+        local cc_found=0
+        if command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1; then
+            cc_found=1
         fi
-        if [ "${cxx_found}" -eq 0 ]; then
-            die "No C++17 compiler (g++/clang++/c++) found. Install build tools: $(suggest_install_cmd build)"
+        if [ "${cc_found}" -eq 0 ]; then
+            die "No C17 compiler (gcc/clang/cc) found. Install build tools: $(suggest_install_cmd build)"
         fi
         if ! command -v make >/dev/null 2>&1 && ! command -v cmake >/dev/null 2>&1; then
             die "Neither make nor cmake is installed. Install build tools: $(suggest_install_cmd build)"
         fi
 
         local src_dir=""
-        if [ -n "${REPO_DIR}" ] && [ -f "${REPO_DIR}/Makefile" ] && [ -f "${REPO_DIR}/src/main.cpp" ]; then
+        if [ -n "${REPO_DIR}" ] && [ -f "${REPO_DIR}/Makefile" ] && [ -f "${REPO_DIR}/src/main.c" ]; then
             src_dir="${TMP_DIR}/source"
             info "Copying local source checkout from ${REPO_DIR}..."
             mkdir -p "${src_dir}"
-            cp -R "${REPO_DIR}/src" "${REPO_DIR}/include" "${REPO_DIR}/Makefile" "${REPO_DIR}/VERSION" "${src_dir}/"
+            cp -R "${REPO_DIR}/src" "${REPO_DIR}/Makefile" "${REPO_DIR}/VERSION" "${src_dir}/"
             if [ -f "${REPO_DIR}/CMakeLists.txt" ]; then
                 cp "${REPO_DIR}/CMakeLists.txt" "${src_dir}/"
             fi
@@ -768,11 +768,11 @@ EOF
             if [ -d "${REPO_DIR}/shell" ]; then
                 cp -R "${REPO_DIR}/shell" "${src_dir}/"
             fi
-        elif [ -f "./Makefile" ] && [ -f "./src/main.cpp" ] && [ -f "./VERSION" ]; then
+        elif [ -f "./Makefile" ] && [ -f "./src/main.c" ] && [ -f "./VERSION" ]; then
             src_dir="${TMP_DIR}/source"
             info "Copying local source checkout from current directory..."
             mkdir -p "${src_dir}"
-            cp -R ./src ./include ./Makefile ./VERSION "${src_dir}/"
+            cp -R ./src ./Makefile ./VERSION "${src_dir}/"
             if [ -f "./CMakeLists.txt" ]; then cp ./CMakeLists.txt "${src_dir}/"; fi
             if [ -f "./LICENSE" ]; then cp ./LICENSE "${src_dir}/"; fi
             if [ -f "./README.md" ]; then cp ./README.md "${src_dir}/"; fi
@@ -809,7 +809,7 @@ EOF
             built_bin="${src_dir}/build-cmake/terlg"
         else
             info "Building with Make (${jobs} job(s))..."
-            make -C "${src_dir}" -j "${jobs}" CXXFLAGS="-O2" all
+            make -C "${src_dir}" -j "${jobs}" CFLAGS="-O2" all
             built_bin="${src_dir}/build/terlg"
         fi
 
@@ -844,7 +844,7 @@ EOF
             exit 0
         fi
         err "Supported precompiled architectures: x86_64, aarch64."
-        info "Source-build fallback: re-run with '--from-source' (requires C++17 compiler and make/cmake)."
+        info "Source-build fallback: re-run with '--from-source' (requires C17 compiler and make/cmake)."
         info "  Example: ./install.sh --from-source"
         exit 1
     fi

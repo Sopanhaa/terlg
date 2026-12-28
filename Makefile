@@ -1,42 +1,32 @@
 VERSION := $(shell tr -d ' \t\r\n' < VERSION)
 
-CXX ?= c++
+CC ?= cc
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
 DESTDIR ?=
 
-STATIC_LIBSTDCXX ?= 0
 REPRODUCIBLE ?= 0
 STRIP_BINARY ?= 0
 
-CPPFLAGS += -Iinclude -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\"
-CXXFLAGS ?= -O2 -g
-CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
-LDFLAGS += -pthread
+# CFLAGS, CPPFLAGS, LDFLAGS and LDLIBS can be overridden; these are required.
+CFLAGS ?= -O2 -g
+ALL_CPPFLAGS = -Isrc -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\" $(CPPFLAGS)
+ALL_CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
+	-Wmissing-prototypes -Wformat=2 -Wvla -pthread -MMD -MP $(CFLAGS)
+ALL_LDFLAGS = -pthread $(LDFLAGS)
+ALL_LDLIBS = -lm $(LDLIBS)
 
 ifeq ($(REPRODUCIBLE),1)
-CXXFLAGS += -ffile-prefix-map=$(CURDIR)=.
+ALL_CFLAGS += -ffile-prefix-map=$(CURDIR)=.
 endif
 
-ifeq ($(STATIC_LIBSTDCXX),1)
-LDFLAGS += -static-libstdc++ -static-libgcc
-endif
-
-SOURCES := $(wildcard src/*.cpp)
-OBJECTS := $(patsubst src/%.cpp,build/%.o,$(SOURCES))
-LIB_OBJECTS := $(filter-out build/main.o,$(OBJECTS))
-TEST_SOURCES := $(wildcard tests/test_*.cpp)
-TEST_OBJECTS := $(patsubst tests/%.cpp,build/tests/%.o,$(TEST_SOURCES))
-TEST_BINS := $(patsubst tests/%.cpp,build/tests/%,$(TEST_SOURCES))
-
-# C17 implementation, built beside the C++ one until the migration is complete.
-CC ?= cc
-CFLAGS ?= -O2 -g
-C_FLAGS = -std=c17 $(CFLAGS) -Isrc -D_GNU_SOURCE -DTERLG_VERSION=\"$(VERSION)\" -pthread -MMD -MP \
-	-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wvla
-C_OBJECTS := $(patsubst src/%.c,build/c/%.o,src/app.c $(wildcard src/*/*.c))
-C_TEST_BINS := $(patsubst tests/%.c,build/c/tests/%,$(wildcard tests/test_*.c))
+SOURCES := $(wildcard src/*.c src/*/*.c)
+OBJECTS := $(patsubst src/%.c,build/obj/%.o,$(SOURCES))
+LIB_OBJECTS := $(filter-out build/obj/main.o,$(OBJECTS))
+TEST_SOURCES := $(wildcard tests/test_*.c)
+TEST_OBJECTS := $(patsubst tests/%.c,build/tests/%.o,$(TEST_SOURCES))
+TEST_BINS := $(patsubst tests/%.c,build/tests/%,$(TEST_SOURCES))
 
 UNAME_M := $(shell uname -m)
 ARCH := $(if $(filter amd64 x86_64,$(UNAME_M)),x86_64,$(if $(filter arm64 aarch64,$(UNAME_M)),aarch64,$(UNAME_M)))
@@ -51,7 +41,7 @@ version:
 
 build/terlg: $(OBJECTS)
 	@mkdir -p $(@D)
-	$(CXX) $(OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+	$(CC) $(ALL_CFLAGS) $(OBJECTS) $(ALL_LDFLAGS) $(ALL_LDLIBS) -o $@
 ifeq ($(STRIP_BINARY),1)
 	strip $@
 endif
@@ -59,35 +49,18 @@ endif
 build/terminal-lyrics: build/terlg
 	@ln -sf terlg $@
 
-build/%.o: src/%.cpp VERSION
+build/obj/%.o: src/%.c VERSION
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CC) $(ALL_CPPFLAGS) $(ALL_CFLAGS) -c $< -o $@
 
-build/tests/%.o: tests/%.cpp VERSION
+build/tests/%.o: tests/%.c VERSION
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CC) $(ALL_CPPFLAGS) $(ALL_CFLAGS) -c $< -o $@
 
 build/tests/%: build/tests/%.o $(LIB_OBJECTS)
-	@mkdir -p $(@D)
-	$(CXX) $^ $(LDFLAGS) $(LDLIBS) -o $@
+	$(CC) $(ALL_CFLAGS) $^ $(ALL_LDFLAGS) $(ALL_LDLIBS) -o $@
 
-build/c/tests/%.o: tests/%.c VERSION
-	@mkdir -p $(@D)
-	$(CC) $(C_FLAGS) -c $< -o $@
-
-build/c/%.o: src/%.c VERSION
-	@mkdir -p $(@D)
-	$(CC) $(C_FLAGS) -c $< -o $@
-
-build/c/tests/%: build/c/tests/%.o $(C_OBJECTS)
-	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
-
-build/terlg-c: build/c/main.o $(C_OBJECTS)
-	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
-
-test: all build/terlg-c $(TEST_BINS) $(C_TEST_BINS)
-	@sh tests/test_cli.sh "$(CURDIR)/build/terlg-c"
-	@set -e; for test in $(C_TEST_BINS); do "$$test" $$(case $$test in *_terminal) echo build/terlg-c;; esac); done
+test: all $(TEST_BINS)
 	@set -e; for test in $(TEST_BINS); do \
 		if [ "$$test" = "build/tests/test_terminal" ]; then \
 			"$$test" "$(CURDIR)/build/terlg"; \
@@ -136,4 +109,4 @@ clean:
 	$(RM) -r build dist
 
 .SECONDARY: $(TEST_OBJECTS)
--include $(C_OBJECTS:.o=.d) $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)
+-include $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)

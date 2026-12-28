@@ -1,4 +1,4 @@
-# C++ build output
+# Build output
 /build/
 /dist/
 *.o
@@ -7,7 +7,7 @@
 *.so
 *.so.*
 
-# C++ coverage reports
+# Coverage reports
 *.gcda
 *.gcno
 *.gcov

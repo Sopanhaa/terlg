@@ -80,7 +80,6 @@ jobs:
           cmake -S . -B build-release \
             -DCMAKE_BUILD_TYPE=Release \
             -DTERLG_BUILD_TESTS=ON \
-            -DTERLG_STATIC_LIBSTDCXX=ON \
             -DTERLG_REPRODUCIBLE_BUILD=ON
           cmake --build build-release --parallel
 
@@ -94,7 +93,7 @@ jobs:
           file build-release/terlg
           ldd build-release/terlg
           if ldd build-release/terlg | grep -Eq 'libstdc\+\+|libgcc_s'; then
-            echo "ERROR: release binary unexpectedly links dynamically against libstdc++ or libgcc_s" >&2
+            echo "ERROR: release binary unexpectedly links against libstdc++ or libgcc_s" >&2
             exit 1
           fi
           ver_out="$(./build-release/terlg --version)"

@@ -101,13 +101,13 @@ package_install_command() {
             ;;
         dnf)
             if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc-c++ make cmake git); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo dnf install -y %s' "${joined}"
             ;;
         yum)
             if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc-c++ make cmake git); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo yum install -y %s' "${joined}"
             ;;
@@ -119,7 +119,7 @@ package_install_command() {
             ;;
         zypper)
             if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc-c++ make cmake git); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo zypper install -y %s' "${joined}"
             ;;
@@ -130,7 +130,7 @@ package_install_command() {
             printf 'sudo apk add %s' "${joined}"
             ;;
         *)
-            printf '# Install required packages using your distribution package manager: playerctl curl (and C++17 compiler + make/cmake for building)'
+            printf '# Install required packages using your distribution package manager: playerctl curl (and C17 compiler + make/cmake for building)'
             ;;
     esac
 }
@@ -220,14 +220,14 @@ main() {
     if [ "${MODE}" = "build" ] || [ "${MODE}" = "all" ]; then
         log ""
         log "Build dependencies:"
-        if command -v g++ >/dev/null 2>&1; then
-            log "  [OK]       C++ compiler: $(command -v g++)"
-        elif command -v clang++ >/dev/null 2>&1; then
-            log "  [OK]       C++ compiler: $(command -v clang++)"
-        elif command -v c++ >/dev/null 2>&1; then
-            log "  [OK]       C++ compiler: $(command -v c++)"
+        if command -v gcc >/dev/null 2>&1; then
+            log "  [OK]       C compiler: $(command -v gcc)"
+        elif command -v clang >/dev/null 2>&1; then
+            log "  [OK]       C compiler: $(command -v clang)"
+        elif command -v cc >/dev/null 2>&1; then
+            log "  [OK]       C compiler: $(command -v cc)"
         else
-            log "  [MISSING]  C++17 compiler (g++, clang++, or c++)"
+            log "  [MISSING]  C17 compiler (gcc, clang, or cc)"
             missing_build=1
         fi
         check_cmd make 1 || missing_build=1
