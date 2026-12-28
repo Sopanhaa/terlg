@@ -1,9 +1,9 @@
 # Fish completion for terlg (Terminal Lyrics)
 
 function __terlg_list_players
-    if command -q playerctl
-        playerctl --list-all 2>/dev/null
-    end
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames 2>/dev/null |
+        string match -rg '"org\.mpris\.MediaPlayer2\.([^"]+)"' |
+        string match -v playerctld
 end
 
 for cmd in terlg terminal-lyrics

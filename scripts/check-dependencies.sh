@@ -94,43 +94,43 @@ package_install_command() {
 
     case "${PKG_MANAGER}" in
         apt-get)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(build-essential cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(libdbus-1-3 curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(build-essential pkg-config libdbus-1-dev cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo apt-get update && sudo apt-get install -y %s' "${joined}"
             ;;
         dnf)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(dbus-libs curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc pkgconf-pkg-config dbus-devel make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo dnf install -y %s' "${joined}"
             ;;
         yum)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(dbus-libs curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc pkgconf-pkg-config dbus-devel make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo yum install -y %s' "${joined}"
             ;;
         pacman)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(base-devel cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(dbus curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(base-devel dbus cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo pacman -S --needed %s' "${joined}"
             ;;
         zypper)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc make cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(libdbus-1-3 curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(gcc pkg-config dbus-1-devel make cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo zypper install -y %s' "${joined}"
             ;;
         apk)
-            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(playerctl curl tar coreutils); fi
-            if [ "${want_build}" -eq 1 ]; then pkgs+=(build-base cmake git); fi
+            if [ "${want_runtime}" -eq 1 ]; then pkgs+=(dbus-libs curl tar coreutils); fi
+            if [ "${want_build}" -eq 1 ]; then pkgs+=(build-base pkgconf dbus-dev cmake git); fi
             joined="$(IFS=' '; printf '%s' "${pkgs[*]}")"
             printf 'sudo apk add %s' "${joined}"
             ;;
         *)
-            printf '# Install required packages using your distribution package manager: playerctl curl (and C17 compiler + make/cmake for building)'
+            printf '# Install required packages using your distribution package manager: libdbus-1 curl (and a C17 compiler, pkg-config, D-Bus development files, and make/cmake for building)'
             ;;
     esac
 }
@@ -150,6 +150,16 @@ check_cmd() {
     fi
     log "  [OPTIONAL] ${name}: not installed"
     return 0
+}
+
+# Succeeds when the D-Bus client library that terlg links to is installed.
+has_libdbus() {
+    local lib
+    for lib in /usr/lib/libdbus-1.so.3 /usr/lib64/libdbus-1.so.3 /usr/lib/*/libdbus-1.so.3 \
+        /lib/libdbus-1.so.3 /lib64/libdbus-1.so.3 /lib/*/libdbus-1.so.3; do
+        if [ -e "${lib}" ]; then return 0; fi
+    done
+    ldconfig -p 2>/dev/null | grep -q 'libdbus-1\.so\.3'
 }
 
 main() {
@@ -205,7 +215,12 @@ main() {
     if [ "${MODE}" = "runtime" ] || [ "${MODE}" = "all" ]; then
         log ""
         log "Runtime dependencies:"
-        check_cmd playerctl 1 || missing_runtime=1
+        if has_libdbus; then
+            log "  [OK]       libdbus-1: installed"
+        else
+            log "  [MISSING]  libdbus-1"
+            missing_runtime=1
+        fi
         check_cmd curl 1 || missing_runtime=1
         check_cmd tar 0 || true
         if command -v sha256sum >/dev/null 2>&1; then
@@ -228,6 +243,13 @@ main() {
             log "  [OK]       C compiler: $(command -v cc)"
         else
             log "  [MISSING]  C17 compiler (gcc, clang, or cc)"
+            missing_build=1
+        fi
+        check_cmd pkg-config 1 || missing_build=1
+        if pkg-config --exists dbus-1 2>/dev/null; then
+            log "  [OK]       D-Bus development files: $(pkg-config --modversion dbus-1)"
+        else
+            log "  [MISSING]  D-Bus development files (dbus-1.pc)"
             missing_build=1
         fi
         check_cmd make 1 || missing_build=1

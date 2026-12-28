@@ -86,16 +86,6 @@ EOF
 
 printf 'Running TERLG installer & distribution test suite...\n'
 
-# Create mock runtime dependencies bin dir so tests are deterministic regardless of host playerctl
-MOCK_DEPS="${WORK_DIR}/mock-deps"
-mkdir -p "${MOCK_DEPS}"
-cat > "${MOCK_DEPS}/playerctl" <<'EOF'
-#!/usr/bin/env bash
-if [ "${1:-}" = "--version" ]; then printf 'v2.4.1\n'; fi
-EOF
-chmod 0755 "${MOCK_DEPS}/playerctl"
-TEST_PATH="${MOCK_DEPS}:${PATH}"
-
 ARCH_NOW="$(uname -m)"
 case "${ARCH_NOW}" in
     x86_64|amd64) NORM_ARCH="x86_64" ;;
@@ -112,7 +102,6 @@ PREFIX1="${WORK_DIR}/prefix-1"
 HOME1="${WORK_DIR}/home-1"
 mkdir -p "${HOME1}"
 
-PATH="${TEST_PATH}" \
 HOME="${HOME1}" \
 SHELL="/bin/bash" \
 TERLG_DOWNLOADER="curl" \
@@ -132,14 +121,12 @@ pass "Fresh installation with SHA-256 verification, completions, manifest, and P
 # ---------------------------------------------------------------------------
 # 2. Idempotent reinstall check (already installed skips unless --reinstall)
 # ---------------------------------------------------------------------------
-PATH="${TEST_PATH}" \
 TERLG_DOWNLOADER="curl" \
 TERLG_RELEASE_BASE_URL="file://${REL_V1}" \
 TERLG_LATEST_VERSION="v1.0.0" \
 bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX1}" > "${WORK_DIR}/t2_skip.log" 2>&1
 assert_contains "${WORK_DIR}/t2_skip.log" "already installed"
 
-PATH="${TEST_PATH}" \
 TERLG_DOWNLOADER="curl" \
 TERLG_RELEASE_BASE_URL="file://${REL_V1}" \
 TERLG_LATEST_VERSION="v1.0.0" \
@@ -151,7 +138,6 @@ pass "Idempotent skip when up to date + forced --reinstall"
 # 3. Piped curl/wget style execution (cat install.sh | bash -s -- ...)
 # ---------------------------------------------------------------------------
 PREFIX_PIPE="${WORK_DIR}/prefix-pipe"
-PATH="${TEST_PATH}" \
 TERLG_DOWNLOADER="curl" \
 TERLG_RELEASE_BASE_URL="file://${REL_V1}" \
 TERLG_LATEST_VERSION="v1.0.0" \
@@ -189,7 +175,7 @@ fi
 EOF
 chmod 0755 "${MOCK_WGET_DIR}/wget"
 PREFIX_WGET="${WORK_DIR}/prefix-wget"
-if ! PATH="${MOCK_WGET_DIR}:${TEST_PATH}" \
+if ! PATH="${MOCK_WGET_DIR}:${PATH}" \
     TERLG_DOWNLOADER="wget" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_WGET}" > "${WORK_DIR}/t4_wget.log" 2>&1; then
     cat "${WORK_DIR}/t4_wget.log" >&2
@@ -205,12 +191,10 @@ pass "wget downloader path with GitHub API JSON tag resolution"
 REL_V2="${WORK_DIR}/rel-1.1.0"
 make_release_dir "${REL_V2}" "1.1.0" "${NORM_ARCH}"
 
-PATH="${TEST_PATH}" \
 TERLG_LATEST_VERSION="v1.1.0" \
 bash "${REPO_ROOT}/scripts/update.sh" --check --prefix "${PREFIX1}" > "${WORK_DIR}/t5_check.log" 2>&1
 assert_contains "${WORK_DIR}/t5_check.log" "Update available: 1.0.0 -> 1.1.0"
 
-PATH="${TEST_PATH}" \
 TERLG_DOWNLOADER="curl" \
 TERLG_RELEASE_BASE_URL="file://${REL_V2}" \
 TERLG_LATEST_VERSION="v1.1.0" \
@@ -223,8 +207,7 @@ pass "Update check and upgrade 1.0.0 -> 1.1.0"
 # ---------------------------------------------------------------------------
 REL_BROKEN="${WORK_DIR}/rel-1.2.0-broken"
 make_release_dir "${REL_BROKEN}" "1.2.0" "${NORM_ARCH}" 1
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${REL_BROKEN}" \
     TERLG_LATEST_VERSION="v1.2.0" \
     bash "${REPO_ROOT}/scripts/update.sh" --prefix "${PREFIX1}" > "${WORK_DIR}/t6_rollback.log" 2>&1; then
@@ -262,8 +245,7 @@ REL_BADSUM="${WORK_DIR}/rel-badsum"
 make_release_dir "${REL_BADSUM}" "1.0.0" "${NORM_ARCH}"
 printf '0000000000000000000000000000000000000000000000000000000000000000  terlg-linux-%s.tar.gz\n' "${NORM_ARCH}" > "${REL_BADSUM}/SHA256SUMS"
 PREFIX_BADSUM="${WORK_DIR}/prefix-badsum"
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${REL_BADSUM}" \
     TERLG_LATEST_VERSION="v1.0.0" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_BADSUM}" > "${WORK_DIR}/t8_badsum.log" 2>&1; then
@@ -280,8 +262,7 @@ REL_NOSUM="${WORK_DIR}/rel-nosum"
 make_release_dir "${REL_NOSUM}" "1.0.0" "${NORM_ARCH}"
 rm -f "${REL_NOSUM}/SHA256SUMS"
 PREFIX_NOSUM="${WORK_DIR}/prefix-nosum"
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${REL_NOSUM}" \
     TERLG_LATEST_VERSION="v1.0.0" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_NOSUM}" > "${WORK_DIR}/t9_nosum.log" 2>&1; then
@@ -290,8 +271,7 @@ fi
 assert_contains "${WORK_DIR}/t9_nosum.log" "Refusing to install an unverified archive"
 assert_file_missing "${PREFIX_NOSUM}/bin/terlg"
 
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${WORK_DIR}/does-not-exist" \
     TERLG_LATEST_VERSION="v1.0.0" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_NOSUM}" > "${WORK_DIR}/t9_nodl.log" 2>&1; then
@@ -311,8 +291,7 @@ printf 'evil\n' > "${WORK_DIR}/trav-stage/escape.txt"
 tar -P -C "${TRAV_STAGE}" -czf "${REL_TRAVERSAL}/terlg-linux-${NORM_ARCH}.tar.gz" ../escape.txt
 (cd "${REL_TRAVERSAL}" && sha256sum "terlg-linux-${NORM_ARCH}.tar.gz" > SHA256SUMS)
 PREFIX_TRAV="${WORK_DIR}/prefix-trav"
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${REL_TRAVERSAL}" \
     TERLG_LATEST_VERSION="v1.0.0" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_TRAV}" > "${WORK_DIR}/t10_trav.log" 2>&1; then
@@ -324,8 +303,7 @@ REL_CORRUPT="${WORK_DIR}/rel-corrupt"
 mkdir -p "${REL_CORRUPT}"
 printf 'not-a-valid-tar-gz-file\n' > "${REL_CORRUPT}/terlg-linux-${NORM_ARCH}.tar.gz"
 (cd "${REL_CORRUPT}" && sha256sum "terlg-linux-${NORM_ARCH}.tar.gz" > SHA256SUMS)
-if PATH="${TEST_PATH}" \
-    TERLG_DOWNLOADER="curl" \
+if     TERLG_DOWNLOADER="curl" \
     TERLG_RELEASE_BASE_URL="file://${REL_CORRUPT}" \
     TERLG_LATEST_VERSION="v1.0.0" \
     bash "${REPO_ROOT}/install.sh" --prefix "${PREFIX_TRAV}" > "${WORK_DIR}/t10_corrupt.log" 2>&1; then
@@ -337,16 +315,14 @@ pass "Path-traversal and corrupted archives blocked before extraction"
 # ---------------------------------------------------------------------------
 # 11. Unsupported architecture & non-Linux rejection
 # ---------------------------------------------------------------------------
-if PATH="${TEST_PATH}" \
-    TERLG_ARCH_OVERRIDE="riscv64" \
+if     TERLG_ARCH_OVERRIDE="riscv64" \
     bash "${REPO_ROOT}/install.sh" --prefix "${WORK_DIR}/prefix-arch" > "${WORK_DIR}/t11_arch.log" 2>&1; then
     fail "Unsupported architecture without source fallback should fail clearly"
 fi
 assert_contains "${WORK_DIR}/t11_arch.log" "No precompiled TERLG binary is published for architecture 'riscv64'"
 assert_contains "${WORK_DIR}/t11_arch.log" "--from-source"
 
-if PATH="${TEST_PATH}" \
-    TERLG_OS_OVERRIDE="Darwin" \
+if     TERLG_OS_OVERRIDE="Darwin" \
     bash "${REPO_ROOT}/install.sh" --prefix "${WORK_DIR}/prefix-os" > "${WORK_DIR}/t11_os.log" 2>&1; then
     fail "Non-Linux OS should be rejected"
 fi
@@ -358,20 +334,20 @@ pass "Unsupported architecture and non-Linux OS handling"
 # ---------------------------------------------------------------------------
 MINIMAL_BIN="${WORK_DIR}/minimal-bin"
 mkdir -p "${MINIMAL_BIN}"
-for tool in bash sh uname dirname basename awk sed grep tr rm mkdir mktemp chmod id cat cp mv tar sha256sum curl; do
+for tool in bash sh uname dirname basename awk sed grep tr rm mkdir mktemp chmod id cat cp mv tar sha256sum wget; do
     if command -v "${tool}" >/dev/null 2>&1; then
         ln -sf "$(command -v "${tool}")" "${MINIMAL_BIN}/${tool}"
     fi
 done
 if PATH="${MINIMAL_BIN}" bash "${REPO_ROOT}/install.sh" --prefix "${WORK_DIR}/prefix-deps" --strict-deps > "${WORK_DIR}/t12_deps.log" 2>&1; then
-    fail "--strict-deps should fail when playerctl is missing"
+    fail "--strict-deps should fail when curl is missing"
 fi
-assert_contains "${WORK_DIR}/t12_deps.log" "Missing runtime dependencies required to run terlg: playerctl"
+assert_contains "${WORK_DIR}/t12_deps.log" "Missing runtime dependencies required to run terlg: curl"
 
 if PATH="${MINIMAL_BIN}" bash "${REPO_ROOT}/scripts/check-dependencies.sh" --runtime > "${WORK_DIR}/t12_chk.log" 2>&1; then
-    fail "check-dependencies.sh --runtime should fail when playerctl is missing"
+    fail "check-dependencies.sh --runtime should fail when curl is missing"
 fi
-assert_contains "${WORK_DIR}/t12_chk.log" "[MISSING]  playerctl"
+assert_contains "${WORK_DIR}/t12_chk.log" "[MISSING]  curl"
 pass "Missing dependency detection in installer and check-dependencies.sh"
 
 # ---------------------------------------------------------------------------
@@ -406,7 +382,7 @@ if [ -f "${REPO_ROOT}/VERSION" ] && [ -f "${REPO_ROOT}/packaging/debian/build-de
         dpkg-deb --info "${DEB_FILE}" > "${WORK_DIR}/t14_deb_info.log"
         dpkg-deb --contents "${DEB_FILE}" > "${WORK_DIR}/t14_deb_contents.log"
         assert_contains "${WORK_DIR}/t14_deb_info.log" "Package: terlg"
-        assert_contains "${WORK_DIR}/t14_deb_info.log" "Depends: libc6, playerctl, curl"
+        assert_contains "${WORK_DIR}/t14_deb_info.log" "Depends: libc6, libdbus-1-3, curl"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/bin/terlg"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/bash-completion/completions/terlg"
         assert_contains "${WORK_DIR}/t14_deb_contents.log" "./usr/share/fish/vendor_completions.d/terlg.fish"
@@ -422,10 +398,10 @@ fi
 # 15. Source-build fallback (runs full source build when compiler + make/cmake exist)
 # ---------------------------------------------------------------------------
 if (command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1) && \
-   (command -v make >/dev/null 2>&1 || command -v cmake >/dev/null 2>&1); then
+   (command -v make >/dev/null 2>&1 || command -v cmake >/dev/null 2>&1) && \
+   pkg-config --exists dbus-1 2>/dev/null; then
     PREFIX_SRC="${WORK_DIR}/prefix-src"
-    PATH="${TEST_PATH}" \
-    bash "${REPO_ROOT}/scripts/install.sh" --from-source --prefix "${PREFIX_SRC}" > "${WORK_DIR}/t14_src.log" 2>&1
+        bash "${REPO_ROOT}/scripts/install.sh" --from-source --prefix "${PREFIX_SRC}" > "${WORK_DIR}/t14_src.log" 2>&1
     assert_file_exists "${PREFIX_SRC}/bin/terlg"
     EXPECTED_VER="terlg $(tr -d ' \t\r\n' < "${REPO_ROOT}/VERSION")"
     [ "$("${PREFIX_SRC}/bin/terlg" --version)" = "${EXPECTED_VER}" ] || fail "Source-built binary version mismatch"
@@ -433,7 +409,7 @@ if (command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -
     assert_file_missing "${PREFIX_SRC}/bin/terlg"
     pass "Source-build fallback (--from-source) build, install, verify, and uninstall"
 else
-    printf '  [SKIP] Source-build fallback test (no C compiler + make/cmake installed)\n'
+    printf '  [SKIP] Source-build fallback test (needs a C compiler, make or cmake, and D-Bus development files)\n'
 fi
 
 printf 'All %d installer & distribution tests passed!\n' "${PASS_COUNT}"

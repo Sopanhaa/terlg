@@ -1,4 +1,5 @@
-/* Runs the real program in a pseudo-terminal with fake playerctl and curl. */
+/* Runs the real program in a pseudo-terminal with a fake player and fake curl. */
+#include "private_bus.h"
 #include "test.h"
 #include "util/monotonic.h"
 
@@ -15,15 +16,14 @@
 
 #define MAXIMUM_OUTPUT ((size_t)4 * 1024 * 1024)
 
-/* A temporary directory holding the fake commands. */
+/* A temporary directory holding the fake curl command. */
 typedef struct {
     char directory[64];
-    tl_str playerctl;
     tl_str curl;
     tl_str command_log;
 } fixture;
 
-typedef enum { MONOCHROME = 1, EXTREME = 2, PAUSED = 4, NO_PLAYER = 8 } session_option;
+typedef enum { MONOCHROME = 1, EXTREME = 2 } session_option;
 
 typedef struct {
     int master;
@@ -65,11 +65,9 @@ static void close_session(void) {
 static void clean_up(void) {
     close_session();
     if (!files.directory[0]) return;
-    unlink(tl_str_c(&files.playerctl));
     unlink(tl_str_c(&files.curl));
     unlink(tl_str_c(&files.command_log));
     rmdir(files.directory);
-    tl_str_free(&files.playerctl);
     tl_str_free(&files.curl);
     tl_str_free(&files.command_log);
 }
@@ -78,30 +76,8 @@ static void create_fixture(void) {
     char directory[] = "/tmp/terlg-terminal-test-XXXXXX";
     CHECK(mkdtemp(directory), "Cannot create terminal test fixtures");
     memcpy(files.directory, directory, sizeof directory);
-    files.playerctl = path_in_fixture("playerctl");
     files.curl = path_in_fixture("curl");
     files.command_log = path_in_fixture("commands");
-    write_script(&files.playerctl,
-        "#!/bin/sh\n"
-        "if [ \"${1-}\" = '--player' ]; then\n"
-        "  [ \"${2-}\" = 'fixture' ] || exit 9\n"
-        "  shift 2\n"
-        "fi\n"
-        "if [ \"${TL_TEST_NO_PLAYER-}\" = 1 ]; then exit 1; fi\n"
-        "case \"${1-}\" in\n"
-        "  metadata)\n"
-        "    [ \"${2-}\" = '--format' ] || exit 8\n"
-        "    position=1500000; duration=120000000; status=Playing\n"
-        "    if [ \"${TL_TEST_EXTREME-}\" = 1 ]; then position=1e308; duration=1e308; fi\n"
-        "    if [ \"${TL_TEST_PAUSED-}\" = 1 ]; then status=Paused; fi\n"
-        "    printf '%s\\037%s\\037%s\\037%s\\037%s\\037%s\\037%s\\037%s\\n' "
-        "'Fixture Song' 'Fixture Artist' 'Fixture Album' 'fixture' \"$status\" "
-        "\"$position\" \"$duration\" '/fixture/track'\n"
-        "    ;;\n"
-        "  play-pause|next|previous) printf '%s\\n' \"$1\" >> \"$TL_TEST_COMMAND_LOG\" ;;\n"
-        "  *) exit 7 ;;\n"
-        "esac\n");
-
     tl_str script = {0};
     tl_str_append_c(&script,
         "#!/bin/sh\n"
@@ -138,10 +114,7 @@ static _Noreturn void run_program(const char *binary, const char *path, int opti
     setenv("PATH", path, 1);
     setenv("TERM", "xterm-256color", 1);
     setenv("LC_ALL", "C.UTF-8", 1);
-    setenv("TL_TEST_COMMAND_LOG", tl_str_c(&files.command_log), 1);
     set_flag("TL_TEST_EXTREME", extreme);
-    set_flag("TL_TEST_PAUSED", options & PAUSED);
-    set_flag("TL_TEST_NO_PLAYER", options & NO_PLAYER);
     set_flag("NO_COLOR", options & MONOCHROME);
     execl(binary, binary, "--player", "fixture", "--refresh", extreme ? "1e308" : "0.1", "--offset",
           extreme ? "1e308" : "0", (char *)NULL);
@@ -238,8 +211,8 @@ static void expect_commands(void) {
             commands[fread(commands, 1, sizeof commands - 1, file)] = '\0';
             fclose(file);
         }
-        if (strstr(commands, "play-pause\nnext\nprevious\n")) return;
-        CHECK(tl_monotonic_seconds() < deadline, "Playback shortcuts did not reach playerctl");
+        if (strstr(commands, "PlayPause\nNext\nPrevious\n")) return;
+        CHECK(tl_monotonic_seconds() < deadline, "Playback shortcuts did not reach the player");
         pump();
     }
 }
@@ -263,6 +236,20 @@ static void finish_session(int expected_status) {
               cfgetispeed(&restored) == cfgetispeed(&app.original) &&
               cfgetospeed(&restored) == cfgetospeed(&app.original), "Terminal input settings were not restored");
     close_session();
+}
+
+/* Starts the fake player. The largest numbers test the limits of timing. */
+static int start_player(const char *status, bool extreme) {
+    tl_str log = {0}, state = {0};
+    tl_str_appendf(&log, "log=%s", tl_str_c(&files.command_log));
+    tl_str_appendf(&state, "status=%s", status);
+    const int player = bus_player("fixture", "title=Fixture Song", "artist=Fixture Artist", "album=Fixture Album",
+                                  "trackid=/fixture/track", tl_str_c(&log), tl_str_c(&state),
+                                  extreme ? "position=9223372036854775807" : "position=1500000",
+                                  extreme ? "length=9223372036854775807" : "length=120000000", NULL);
+    tl_str_free(&log);
+    tl_str_free(&state);
+    return player;
 }
 
 static void test_keys_and_resizing(const char *binary) {
@@ -318,16 +305,16 @@ static void test_termination(const char *binary) {
 }
 
 static void test_no_player(const char *binary) {
-    open_session(binary, NO_PLAYER);
+    open_session(binary, 0);
     expect("Waiting for music");
-    expect("No active music player found.");
+    expect("No players found");
     expect_quiet(0.25);
     send_keys("q");
     finish_session(0);
 }
 
 static void test_paused(const char *binary) {
-    open_session(binary, PAUSED);
+    open_session(binary, 0);
     expect("Fixture lyric 00");
     expect_quiet(0.35);
     send_keys("q");
@@ -344,15 +331,22 @@ static void test_extreme_numbers(const char *binary) {
 }
 
 int main(int argc, char **argv) {
-    CHECK(argc == 2 && access(argv[1], X_OK) == 0, "usage: test_terminal PATH_TO_TERLG");
+    CHECK(argc == 3 && access(argv[2], X_OK) == 0, "usage: test_terminal PATH_TO_MOCK_PLAYER PATH_TO_TERLG");
+    const char *binary = argv[2];
     atexit(clean_up);
+    bus_start(argv[1]);
     create_fixture();
-    test_keys_and_resizing(argv[1]);
-    test_monochrome_and_interrupt(argv[1]);
-    test_termination(argv[1]);
-    test_no_player(argv[1]);
-    test_paused(argv[1]);
-    test_extreme_numbers(argv[1]);
+    test_no_player(binary);
+    int player = start_player("Playing", false);
+    test_keys_and_resizing(binary);
+    test_monochrome_and_interrupt(binary);
+    test_termination(binary);
+    bus_stop(player);
+    player = start_player("Paused", false);
+    test_paused(binary);
+    bus_stop(player);
+    start_player("Playing", true);
+    test_extreme_numbers(binary);
     puts("Offline terminal loading, keyboard, resize, and signal cleanup tests passed.");
     return 0;
 }

@@ -1,0 +1,3 @@
+# libdbus locks its internal mutexes in different orders when connecting and
+# disconnecting. Only the main thread uses D-Bus here, so it cannot deadlock.
+deadlock:libdbus-1.so

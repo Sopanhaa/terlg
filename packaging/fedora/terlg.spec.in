@@ -10,13 +10,13 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  cmake >= 3.16
 BuildRequires:  gcc
 BuildRequires:  make
+BuildRequires:  pkgconfig(dbus-1)
 
 Requires:       curl
-Requires:       playerctl
 
 %description
 TERLG (Terminal Lyrics) is a lightweight C17 Linux terminal application that
-controls MPRIS-compatible media players via playerctl and displays synchronized
+controls MPRIS-compatible media players over D-Bus and displays synchronized
 lyrics from LRCLIB with no external UI framework required.
 
 %prep

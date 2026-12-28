@@ -30,6 +30,8 @@ set(TERLG_SANITIZE "" CACHE STRING "Sanitizers to enable, e.g. address,undefined
 
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
 
 # Settings shared by the application and its tests. The standard is a plain
 # flag because C_STANDARD 17 needs CMake 3.21.
@@ -73,8 +75,8 @@ add_library(terlg_core STATIC
     src/lyrics/lrc.c
     src/lyrics/lyrics.c
     src/lyrics/search.c
+    src/player/mpris.c
     src/player/playback_clock.c
-    src/player/player.c
     src/player/track.c
     src/ui/terminal.c
     src/ui/text_layout.c
@@ -85,7 +87,7 @@ add_library(terlg_core STATIC
     src/util/str.c
     src/util/text.c
 )
-target_link_libraries(terlg_core PUBLIC terlg_options)
+target_link_libraries(terlg_core PUBLIC terlg_options PkgConfig::DBUS)
 
 add_executable(terlg src/main.c)
 target_link_libraries(terlg PRIVATE terlg_core)
@@ -124,19 +126,31 @@ install(FILES
 )
 
 if(BUILD_TESTING AND TERLG_BUILD_TESTS)
+    add_executable(mock_player tests/mock_player.c)
+    target_link_libraries(mock_player PRIVATE terlg_options PkgConfig::DBUS)
     foreach(test_name IN ITEMS
-        test_core test_loader test_lyrics test_player test_process test_terminal test_ui
+        test_core test_loader test_lyrics test_mpris test_process test_terminal test_ui
     )
         add_executable(${test_name} "tests/${test_name}.c")
         target_link_libraries(${test_name} PRIVATE terlg_core)
     endforeach()
-    foreach(test_name IN ITEMS test_core test_loader test_player test_process test_ui)
+    foreach(test_name IN ITEMS test_core test_loader test_process test_ui)
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
     # Two halves, because the slow one mostly waits for retries.
     add_test(NAME test_lyrics COMMAND test_lyrics fast)
     add_test(NAME test_lyrics_retries COMMAND test_lyrics slow)
-    add_test(NAME test_terminal COMMAND test_terminal "$<TARGET_FILE:terlg>")
+    # These start a private D-Bus daemon, and are skipped when there is none.
+    add_test(NAME test_mpris COMMAND test_mpris "$<TARGET_FILE:mock_player>")
+    add_test(NAME test_terminal
+        COMMAND test_terminal "$<TARGET_FILE:mock_player>" "$<TARGET_FILE:terlg>"
+    )
+    set_tests_properties(test_mpris test_terminal PROPERTIES SKIP_RETURN_CODE 77)
+    if(TERLG_SANITIZE MATCHES "thread")
+        set_tests_properties(test_mpris test_terminal PROPERTIES
+            ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/tsan.supp"
+        )
+    endif()
     add_test(NAME test_cli
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh" "$<TARGET_FILE:terlg>"
     )

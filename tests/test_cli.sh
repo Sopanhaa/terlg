@@ -24,31 +24,27 @@ if ! cmp -s "$temporary_dir/version" "$temporary_dir/version_short"; then
     exit 1
 fi
 
-# Test --check with mocked runtime dependencies
+# Without a session bus, --check must still report on everything else.
+DBUS_SESSION_BUS_ADDRESS="unix:path=$temporary_dir/no-bus"
+export DBUS_SESSION_BUS_ADDRESS
+
+# Test --check with a mocked runtime dependency
 mock_ok_dir="$temporary_dir/mock-ok"
 mkdir -p "$mock_ok_dir"
-cat >"$mock_ok_dir/playerctl" <<'EOF'
-#!/bin/sh
-if [ "${1-}" = "--version" ]; then
-    printf '%s\n' 'v2.4.1'
-elif [ "${1-}" = "--list-all" ]; then
-    printf '%s\n' 'spotify'
-fi
-EOF
 cat >"$mock_ok_dir/curl" <<'EOF'
 #!/bin/sh
 if [ "${1-}" = "--version" ]; then
     printf '%s\n' 'curl 8.5.0 (x86_64-pc-linux-gnu)'
 fi
 EOF
-chmod +x "$mock_ok_dir/playerctl" "$mock_ok_dir/curl"
+chmod +x "$mock_ok_dir/curl"
 
 if ! PATH="$mock_ok_dir" "$binary" --check >"$temporary_dir/check_ok" 2>"$temporary_dir/check_ok_err"; then
     cat "$temporary_dir/check_ok" "$temporary_dir/check_ok_err" >&2
     printf '%s\n' 'FAIL: --check failed when dependencies were available' >&2
     exit 1
 fi
-for expected_text in '[OK]' 'playerctl' 'curl' 'spotify' 'Status: OK'; do
+for expected_text in '[OK]' 'curl 8.5.0' '[WARN]' 'D-Bus session bus' 'Status: OK'; do
     if ! grep -Fq -- "$expected_text" "$temporary_dir/check_ok"; then
         cat "$temporary_dir/check_ok" >&2
         printf 'FAIL: --check output missing: %s\n' "$expected_text" >&2
@@ -56,17 +52,15 @@ for expected_text in '[OK]' 'playerctl' 'curl' 'spotify' 'Status: OK'; do
     fi
 done
 
-# Test --check when playerctl is missing
-mock_no_playerctl="$temporary_dir/mock-no-playerctl"
-mkdir -p "$mock_no_playerctl"
-cp "$mock_ok_dir/curl" "$mock_no_playerctl/curl"
-if PATH="$mock_no_playerctl" "$binary" --check >"$temporary_dir/check_missing" 2>&1; then
-    printf '%s\n' 'FAIL: --check succeeded despite missing playerctl' >&2
+# Test --check when curl is missing
+mkdir -p "$temporary_dir/empty"
+if PATH="$temporary_dir/empty" "$binary" --check >"$temporary_dir/check_missing" 2>&1; then
+    printf '%s\n' 'FAIL: --check succeeded despite missing curl' >&2
     exit 1
 fi
-if ! grep -Fq -- '[MISSING]' "$temporary_dir/check_missing" || ! grep -Fq -- 'playerctl' "$temporary_dir/check_missing"; then
+if ! grep -Fq -- '[MISSING]    curl' "$temporary_dir/check_missing"; then
     cat "$temporary_dir/check_missing" >&2
-    printf '%s\n' 'FAIL: --check did not report missing playerctl' >&2
+    printf '%s\n' 'FAIL: --check did not report missing curl' >&2
     exit 1
 fi
 

@@ -1,7 +1,7 @@
 #include "app.h"
 #include "lyrics/loader.h"
 #include "player/playback_clock.h"
-#include "player/player.h"
+#include "player/mpris.h"
 #include "ui/terminal.h"
 #include "ui/view.h"
 #include "util/monotonic.h"
@@ -15,6 +15,7 @@
 
 typedef struct {
     const tl_config *config;
+    tl_mpris *mpris;
     tl_loader *loader;
     tl_playback_clock clock;
 
@@ -42,14 +43,14 @@ static void set_text(tl_str *text, const char *value) {
     tl_str_set(text, tl_sv_c(value));
 }
 
-const char *tl_playback_command(int key) {
+tl_command tl_playback_command(int key) {
     switch (key) {
-    case ' ': return "play-pause";
+    case ' ': return TL_COMMAND_PLAY_PAUSE;
     case 'n':
-    case 'N': return "next";
+    case 'N': return TL_COMMAND_NEXT;
     case 'b':
-    case 'B': return "previous";
-    default: return NULL;
+    case 'B': return TL_COMMAND_PREVIOUS;
+    default: return TL_COMMAND_NONE;
     }
 }
 
@@ -98,9 +99,9 @@ static void handle_key(app *state, int key) {
     }
 }
 
-static void send_command(app *state, const char *command) {
+static void send_command(app *state, tl_command command) {
     tl_str error = {0};
-    if (tl_player_command(state->config->player, command, &error)) {
+    if (tl_mpris_command(state->mpris, command, &error)) {
         tl_str_clear(&state->notice);
     } else {
         set_text(&state->notice, "Playback control failed: ");
@@ -140,7 +141,7 @@ static void poll_player(app *state) {
     tl_player_sample sample;
     tl_str error = {0};
     const double started = tl_monotonic_seconds();
-    if (tl_player_read(state->config->player, &sample, &error)) {
+    if (tl_mpris_read(state->mpris, &sample, &error)) {
         /* The position was measured somewhere between asking and hearing back. */
         apply_sample(state, &sample, (started + tl_monotonic_seconds()) / 2);
     } else if (!tl_sv_eq(tl_str_sv(&error), tl_str_sv(&state->playback_error))) {
@@ -197,9 +198,9 @@ static void run_loop(app *state, const tl_terminal *terminal, const char **error
         if (tl_take_resize() || key != TL_KEY_NONE || first) state->redraw = true;
         first = false;
         handle_key(state, key);
-        const char *command = tl_playback_command(key);
-        if (command) send_command(state, command);
-        if (command || tl_monotonic_seconds() >= state->next_poll) poll_player(state);
+        const tl_command command = tl_playback_command(key);
+        if (command != TL_COMMAND_NONE) send_command(state, command);
+        if (command != TL_COMMAND_NONE || tl_monotonic_seconds() >= state->next_poll) poll_player(state);
         poll_lyrics(state);
         if (!update_screen(state, terminal)) {
             *error = "Cannot write to the terminal.";
@@ -220,6 +221,7 @@ int tl_app_run(const tl_config *config, tl_str *error) {
         problem = "Cannot install terminal signal handlers.";
     } else if (tl_terminal_open(&terminal, &problem)) {
         state.loader = tl_loader_new(TL_LOADER_CACHE_SIZE, NULL, NULL);
+        state.mpris = tl_mpris_new(config->player);
         set_text(&state.track.title, "Waiting for music");
         set_text(&state.track.artist, "Play a song in Spotify, VLC, or another MPRIS player");
         set_text(&state.message, "Waiting for a song...");
@@ -232,6 +234,7 @@ int tl_app_run(const tl_config *config, tl_str *error) {
     const int stop = tl_stop_signal();
     tl_signals_restore(&signals);
 
+    tl_mpris_free(state.mpris);
     tl_playback_clock_free(&state.clock);
     tl_track_free(&state.track);
     tl_lyrics_free(&state.lyrics);

@@ -58,18 +58,13 @@ static void test_wrapping(void) {
     tl_strs_free(&lines);
 }
 
-static bool command_is(int key, const char *expected) {
-    const char *command = tl_playback_command(key);
-    return command && tl_sv_eq_c(tl_sv_c(command), expected);
-}
-
 static void test_playback_keys(void) {
-    CHECK(command_is(' ', "play-pause"), "space toggles playback");
-    CHECK(command_is('n', "next") && command_is('N', "next"), "next track shortcuts");
-    CHECK(command_is('b', "previous") && command_is('B', "previous"), "previous track shortcuts");
+    CHECK(tl_playback_command(' ') == TL_COMMAND_PLAY_PAUSE, "space toggles playback");
+    CHECK(tl_playback_command('n') == TL_COMMAND_NEXT && tl_playback_command('N') == TL_COMMAND_NEXT, "next track shortcuts");
+    CHECK(tl_playback_command('b') == TL_COMMAND_PREVIOUS && tl_playback_command('B') == TL_COMMAND_PREVIOUS, "previous track shortcuts");
     const int others[] = {'x', 'p', 'q', '\t', '[', ']', 1000, -1};
     for (size_t i = 0; i < sizeof others / sizeof *others; ++i)
-        CHECK(!tl_playback_command(others[i]), "unrelated keys cannot control playback");
+        CHECK(tl_playback_command(others[i]) == TL_COMMAND_NONE, "unrelated keys cannot control playback");
 }
 
 int main(void) {

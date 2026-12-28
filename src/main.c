@@ -1,5 +1,6 @@
 #include "app.h"
 #include "config/config.h"
+#include "player/mpris.h"
 #include "util/process.h"
 #include "util/text.h"
 #include "version.h"
@@ -10,9 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-static const char *const dependencies[] = {"playerctl", "curl"};
-#define DEPENDENCY_COUNT (sizeof dependencies / sizeof *dependencies)
 
 static const char *program_name(const char *path) {
     if (!path) return TL_APP_NAME;
@@ -63,39 +61,37 @@ static bool check_dependency(const char *name) {
     return true;
 }
 
+/* Prints the running players, or why they cannot be found. */
 static void print_players(void) {
-    const tl_sv args[] = {tl_sv_c("playerctl"), tl_sv_c("--list-all")};
-    tl_process_result result = tl_run_process(args, 2, 2.0, NULL);
-    tl_strs lines = {0};
-    if (result.exit_code == 0) lines = tl_split_lines(tl_trim(tl_str_sv(&result.output)));
-    const char *before = "  [OK]         MPRIS players: ";
-    for (size_t i = 0; i < lines.len; ++i) {
-        const tl_sv name = tl_trim(tl_str_sv(&lines.items[i]));
-        if (!name.len) continue;
-        printf("%s%.*s", before, (int)name.len, name.data);
-        before = ", ";
+    tl_mpris *mpris = tl_mpris_new("");
+    tl_strs names;
+    tl_str error = {0};
+    if (!tl_mpris_list(mpris, &names, &error)) {
+        printf("  [WARN]       MPRIS players: %s\n", tl_str_c(&error));
+    } else if (!names.len) {
+        puts("  [INFO]       MPRIS players: none active (start a player such as Spotify, VLC, or Firefox)");
+    } else {
+        printf("  [OK]         MPRIS players: ");
+        for (size_t i = 0; i < names.len; ++i) printf("%s%s", i ? ", " : "", tl_str_c(&names.items[i]));
+        putchar('\n');
     }
-    puts(lines.len ? "" : "  [INFO]       MPRIS players: none active (start a player such as Spotify, VLC, or Firefox)");
-    tl_strs_free(&lines);
-    tl_process_result_free(&result);
+    tl_strs_free(&names);
+    tl_str_free(&error);
+    tl_mpris_free(mpris);
 }
 
 static int run_check(const char *path) {
     puts("TERLG Installation & Dependency Check\n"
          "  Version:     " TERLG_VERSION);
     print_executable(path);
-    bool available[DEPENDENCY_COUNT], all_available = true;
-    for (size_t i = 0; i < DEPENDENCY_COUNT; ++i) {
-        available[i] = check_dependency(dependencies[i]);
-        all_available = all_available && available[i];
-    }
-    if (available[0]) print_players();
+    const bool has_curl = check_dependency("curl");
+    print_players();
     const char *term = getenv("TERM");
     const bool interactive = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
     printf("  [INFO]       Terminal: TERM=%s, TTY=%s, UTF-8=%s\n", term && *term ? term : "(unset)",
            interactive ? "yes" : "no", MB_CUR_MAX > 1 ? "yes" : "no");
-    if (!all_available) {
-        puts("Status: FAILED \u2014 install missing dependencies (playerctl, curl); see README.md.");
+    if (!has_curl) {
+        puts("Status: FAILED \u2014 install missing dependencies (curl); see README.md.");
         return 1;
     }
     puts("Status: OK \u2014 all required runtime dependencies are available.");
@@ -104,9 +100,8 @@ static int run_check(const char *path) {
 
 /* Runs the interface. Returns the exit status, or -1 with *error set. */
 static int run_app(const tl_config *config, tl_str *error) {
-    for (size_t i = 0; i < DEPENDENCY_COUNT; ++i) {
-        if (tl_command_exists(dependencies[i])) continue;
-        tl_str_appendf(error, "%s is missing. Install it first; see README.md.", dependencies[i]);
+    if (!tl_command_exists("curl")) {
+        tl_str_append_c(error, "curl is missing. Install it first; see README.md.");
         return -1;
     }
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {

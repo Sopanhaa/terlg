@@ -68,7 +68,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            build-essential cmake curl ca-certificates git tar dpkg file
+            build-essential pkg-config libdbus-1-dev dbus cmake curl ca-certificates git tar dpkg file
 
       - name: Checkout repository
         uses: actions/checkout@v4
