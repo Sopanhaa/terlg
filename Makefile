@@ -86,9 +86,8 @@ build/terlg-c: build/c/main.o $(C_OBJECTS)
 	$(CC) $^ $(LDFLAGS) -lm $(LDLIBS) -o $@
 
 test: all build/terlg-c $(TEST_BINS) $(C_TEST_BINS)
-	@build/tests/test_terminal "$(CURDIR)/build/terlg-c"
 	@sh tests/test_cli.sh "$(CURDIR)/build/terlg-c"
-	@set -e; for test in $(C_TEST_BINS); do "$$test"; done
+	@set -e; for test in $(C_TEST_BINS); do "$$test" $$(case $$test in *_terminal) echo build/terlg-c;; esac); done
 	@set -e; for test in $(TEST_BINS); do \
 		if [ "$$test" = "build/tests/test_terminal" ]; then \
 			"$$test" "$(CURDIR)/build/terlg"; \

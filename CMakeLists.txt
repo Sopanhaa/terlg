@@ -157,7 +157,9 @@ if(BUILD_TESTING AND TERLG_BUILD_TESTS)
         target_link_libraries(c_${test_name} PRIVATE terlg_c)
         add_test(NAME c_${test_name} COMMAND c_${test_name})
     endforeach()
-    add_test(NAME c_test_terminal COMMAND test_terminal "$<TARGET_FILE:terlg-c>")
+    add_executable(c_test_terminal tests/test_terminal.c)
+    target_link_libraries(c_test_terminal PRIVATE terlg_c)
+    add_test(NAME c_test_terminal COMMAND c_test_terminal "$<TARGET_FILE:terlg-c>")
     add_test(NAME c_test_cli
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh" "$<TARGET_FILE:terlg-c>"
     )
