@@ -108,4 +108,4 @@ TERLG can see.
 
 ## License
 
-MIT see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE).
